@@ -6,6 +6,50 @@
 (function () {
   'use strict';
 
+  function getAppBase() {
+    if (typeof window.__APP_BASE__ === 'string') {
+      const raw = window.__APP_BASE__.trim().replace(/\/+$/, '');
+      return raw && raw.startsWith('/') ? raw : '';
+    }
+    if (typeof document !== 'undefined') {
+      const meta = document.querySelector('meta[name="app-base"]');
+      if (meta) {
+        const mVal = (meta.getAttribute('content') || '').trim().replace(/\/+$/, '');
+        if (mVal) return mVal.startsWith('/') ? mVal : '/' + mVal;
+      }
+      const baseEl = document.querySelector('base[href]');
+      if (baseEl) {
+        try {
+          const bPath = new URL(baseEl.getAttribute('href'), window.location.origin).pathname.replace(/\/+$/, '');
+          if (bPath && bPath !== '/') return bPath;
+        } catch (_) {}
+      }
+    }
+    const pathname = (typeof window !== 'undefined' && window.location && window.location.pathname) || '';
+    const match = pathname.match(
+      /^(\/directory)\/(?:$|index\.html|directory(?:\.html)?|listing(?:\.html)?|vendor(?:\.html)?|admin(?:\.html)?|api\/|css\/|js\/|img\/|uploads\/)/i
+    );
+    return match ? match[1] : '';
+  }
+
+  function appUrl(path) {
+    const base = getAppBase();
+    if (!path) return base ? base + '/' : '/';
+    const str = String(path).trim();
+    if (/^(https?:|mailto:|tel:|data:|blob:|#)/i.test(str) || str.startsWith('//')) {
+      return str;
+    }
+    const clean = str.replace(/^\.\//, '');
+    const rel = clean.startsWith('/') ? clean : '/' + clean;
+    if (!base) return rel;
+    if (rel === '/') return base + '/';
+    if (rel === base + '/' || rel.startsWith(base + '/')) return rel;
+    return base + rel;
+  }
+
+  if (typeof window.getAppBase !== 'function') window.getAppBase = getAppBase;
+  if (typeof window.appUrl !== 'function') window.appUrl = appUrl;
+
   const STORAGE_KEY_SESSION = 'lagos_session_token';
   const STORAGE_KEY_USER = 'lagos_auth_user';
   const STORAGE_KEY_VENDOR_TOKEN = 'lagos_vendor_token';
@@ -22,22 +66,102 @@
     currentUser = null;
   }
 
+  function persistSession(token, userObj) {
+    if (token) {
+      localStorage.setItem(STORAGE_KEY_SESSION, token);
+      localStorage.setItem(STORAGE_KEY_VENDOR_TOKEN, token);
+    }
+    if (userObj) {
+      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(userObj));
+      localStorage.setItem(STORAGE_KEY_VENDOR_USER, JSON.stringify(userObj));
+      currentUser = userObj;
+    }
+  }
+
   function notifyAuthListeners() {
     authListeners.forEach(cb => {
       try { cb(currentUser); } catch (err) { console.error('[Auth Listener Error]:', err); }
     });
   }
 
-  // Handle Supabase OAuth callback token in URL hash (e.g. #access_token=...&type=recovery)
+  async function refreshUser() {
+    const token = getToken();
+    if (!token) return null;
+    try {
+      const res = await fetch(window.appUrl('/api/auth/me'), {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.status === 401) {
+        signOut(true);
+        return null;
+      }
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data && data.user) {
+          persistSession(null, data.user);
+          notifyAuthListeners();
+          return data.user;
+        }
+      }
+      const vRes = await fetch(window.appUrl('/api/vendor/me'), {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (vRes.status === 401) {
+        signOut(true);
+        return null;
+      }
+      if (vRes.ok) {
+        const vData = await vRes.json().catch(() => ({}));
+        if (vData && vData.vendor) {
+          const u = {
+            id: vData.vendor.id,
+            email: vData.vendor.email,
+            display_name: vData.vendor.business_name,
+            has_vendor_profile: true,
+            vendor_profile: vData.vendor
+          };
+          persistSession(null, u);
+          notifyAuthListeners();
+          return u;
+        }
+      }
+    } catch (err) {
+      console.warn('[Auth] Could not refresh user session:', err);
+    }
+    return currentUser;
+  }
+
+  // Handle Supabase OAuth callback token or error in URL hash/query
   function handleOAuthCallback() {
-    const hash = window.location.hash;
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    const hashParams = hash.startsWith('#') ? new URLSearchParams(hash.substring(1)) : null;
+    const searchParams = search ? new URLSearchParams(search) : null;
+
+    const oauthErr = (hashParams && (hashParams.get('error_description') || hashParams.get('error'))) ||
+                     (searchParams && (searchParams.get('error_description') || searchParams.get('error')));
+    if (oauthErr) {
+      console.warn('[Supabase OAuth Error]:', oauthErr);
+      if (window.history && window.history.replaceState && hash.includes('error')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      return;
+    }
+
     if (hash && hash.includes('access_token=')) {
-      const params = new URLSearchParams(hash.substring(1));
-      const accessToken = params.get('access_token');
-      if (accessToken) {
+      const accessToken = hashParams ? hashParams.get('access_token') : '';
+      if (accessToken && accessToken.split('.').length >= 2) {
         try {
-          const payloadB64 = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-          const payload = JSON.parse(atob(payloadB64));
+          const b64 = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+          const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+          const payload = JSON.parse(atob(padded));
+          if (payload && payload.exp && Date.now() / 1000 > Number(payload.exp)) {
+            console.warn('[Supabase OAuth Callback]: Token expired.');
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+            return;
+          }
           if (payload && payload.email) {
             const u = {
               id: payload.sub || '',
@@ -45,16 +169,12 @@
               display_name: (payload.user_metadata && payload.user_metadata.full_name) || payload.email.split('@')[0],
               has_vendor_profile: false
             };
-            // Persist across both unified and legacy vendor keys
-            localStorage.setItem(STORAGE_KEY_SESSION, accessToken);
-            localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(u));
-            localStorage.setItem(STORAGE_KEY_VENDOR_TOKEN, accessToken);
-            localStorage.setItem(STORAGE_KEY_VENDOR_USER, JSON.stringify(u));
-            currentUser = u;
+            persistSession(accessToken, u);
             notifyAuthListeners();
             if (window.history && window.history.replaceState) {
               window.history.replaceState(null, '', window.location.pathname + window.location.search);
             }
+            refreshUser();
           }
         } catch (err) {
           console.warn('[Supabase OAuth Callback Error]:', err);
@@ -67,23 +187,21 @@
     let targetUrl = customRedirect;
     if (!targetUrl) {
       targetUrl = window.location.href.split('#')[0];
-    } else if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
-      targetUrl = window.location.origin + (targetUrl.startsWith('/') ? targetUrl : '/' + targetUrl);
+    } else if (!/^https?:\/\//i.test(targetUrl)) {
+      targetUrl = window.location.origin + window.appUrl(targetUrl);
     }
     const redirectUrl = encodeURIComponent(targetUrl);
     window.location.href = `${SUPABASE_AUTH_URL}/authorize?provider=google&redirect_to=${redirectUrl}`;
   }
 
   async function signInWithEmail(email, password) {
-    const res = await fetch('/api/vendor/login', {
+    const res = await fetch(window.appUrl('/api/vendor/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Login failed.');
-    localStorage.setItem(STORAGE_KEY_SESSION, data.token);
-    localStorage.setItem(STORAGE_KEY_VENDOR_TOKEN, data.token);
     const u = {
       id: data.vendor.id,
       email: data.vendor.email,
@@ -91,28 +209,40 @@
       has_vendor_profile: true,
       vendor_profile: data.vendor
     };
-    localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(u));
-    localStorage.setItem(STORAGE_KEY_VENDOR_USER, JSON.stringify(u));
-    currentUser = u;
+    persistSession(data.token, u);
     notifyAuthListeners();
     return { success: true, session_token: data.token, user: u };
   }
 
-  async function signUpWithEmail(email, password, displayName = '') {
-    const res = await fetch('/api/vendor/register', {
+  async function signUpWithEmail(emailOrPayload, password, displayName = '', whatsapp = '', rcNumber = '') {
+    let payload;
+    if (typeof emailOrPayload === 'object' && emailOrPayload !== null) {
+      const email = String(emailOrPayload.email || '').trim().toLowerCase();
+      payload = {
+        business_name: String(emailOrPayload.business_name || emailOrPayload.display_name || (email ? email.split('@')[0] : '')).trim(),
+        rc_number: String(emailOrPayload.rc_number || emailOrPayload.cac_number || '').trim(),
+        email,
+        whatsapp: String(emailOrPayload.whatsapp || '').trim(),
+        password: emailOrPayload.password || ''
+      };
+    } else {
+      const email = String(emailOrPayload || '').trim().toLowerCase();
+      payload = {
+        business_name: String(displayName || (email ? email.split('@')[0] : '')).trim(),
+        rc_number: String(rcNumber || '').trim(),
+        email,
+        whatsapp: String(whatsapp || '').trim(),
+        password: password || ''
+      };
+    }
+
+    const res = await fetch(window.appUrl('/api/vendor/register'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        business_name: displayName || email.split('@')[0],
-        email: email,
-        password: password,
-        whatsapp: ''
-      })
+      body: JSON.stringify(payload)
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Registration failed.');
-    localStorage.setItem(STORAGE_KEY_SESSION, data.token);
-    localStorage.setItem(STORAGE_KEY_VENDOR_TOKEN, data.token);
     const u = {
       id: data.vendor.id,
       email: data.vendor.email,
@@ -120,46 +250,56 @@
       has_vendor_profile: true,
       vendor_profile: data.vendor
     };
-    localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(u));
-    localStorage.setItem(STORAGE_KEY_VENDOR_USER, JSON.stringify(u));
-    currentUser = u;
+    persistSession(data.token, u);
     notifyAuthListeners();
     return { success: true, session_token: data.token, user: u };
   }
 
-  async function saveVendorProfile({ business_name, cac_number, whatsapp }) {
+  async function saveVendorProfile({ business_name, cac_number, rc_number, whatsapp }) {
     const token = getToken();
     if (!token) throw new Error('You must be signed in to set up a vendor profile.');
 
-    const res = await fetch('/api/vendor/profile', {
+    const res = await fetch(window.appUrl('/api/vendor/profile'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify({ business_name, cac_number, whatsapp })
+      body: JSON.stringify({
+        business_name,
+        cac_number: cac_number || rc_number || '',
+        whatsapp
+      })
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Failed to save vendor profile.');
 
     if (currentUser) {
       currentUser.has_vendor_profile = true;
       currentUser.vendor_profile = data.vendor_profile;
-      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(currentUser));
-      localStorage.setItem(STORAGE_KEY_VENDOR_USER, JSON.stringify(currentUser));
+      persistSession(null, currentUser);
       notifyAuthListeners();
     }
     return data;
   }
 
-  function signOut() {
+  function signOut(skipServerRevoke = false) {
+    const token = getToken();
     localStorage.removeItem(STORAGE_KEY_SESSION);
     localStorage.removeItem(STORAGE_KEY_USER);
     localStorage.removeItem(STORAGE_KEY_VENDOR_TOKEN);
     localStorage.removeItem(STORAGE_KEY_VENDOR_USER);
     currentUser = null;
     notifyAuthListeners();
+    if (token && !skipServerRevoke && typeof fetch === 'function') {
+      try {
+        fetch(window.appUrl('/api/auth/logout'), {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        }).catch(() => {});
+      } catch (_) {}
+    }
   }
 
   function getToken() {
@@ -189,6 +329,7 @@
     signUpWithEmail,
     saveVendorProfile,
     signOut,
+    refreshUser,
     getToken,
     getUser,
     onAuthStateChanged

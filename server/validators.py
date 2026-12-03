@@ -7,7 +7,8 @@ import html
 import base64
 import os
 import urllib.request
-from .config import BASE_DIR, SUPABASE_URL, SUPABASE_KEY, SUPABASE_STORAGE_BUCKET
+import urllib.parse
+from .config import BASE_DIR, SUPABASE_URL, SUPABASE_KEY, SUPABASE_STORAGE_BUCKET, PLAN_PRICING
 
 UPLOAD_DIR = os.environ.get("UPLOAD_DIR", os.path.join("/tmp", "uploads") if os.environ.get("VERCEL") else os.path.join(BASE_DIR, "data", "uploads"))
 
@@ -24,14 +25,38 @@ VALID_CATEGORIES = {
     'others'
 }
 
-VALID_PLANS = {'verified', 'featured', 'featured_1w', 'featured_2w', 'featured_1m', 'standard'}
+VALID_PLANS = set(PLAN_PRICING.keys()) | {'standard'}
+
 
 def sanitize_text(text: str, max_len: int = 1000) -> str:
-    """Strip whitespace and escape HTML to prevent XSS."""
-    if not text:
+    """Strip whitespace, truncate, and escape HTML to prevent XSS."""
+    if text is None:
         return ""
-    cleaned = html.escape(text.strip())
-    return cleaned[:max_len]
+    if not isinstance(text, str):
+        text = str(text)
+    cleaned = text.strip()
+    if max_len is not None and max_len > 0:
+        cleaned = cleaned[:max_len]
+    return html.escape(cleaned)
+
+
+def sanitize_url(url: str, max_len: int = 300) -> str:
+    """Validates and normalizes an external URL, allowing http/https schemes only."""
+    if not url or not isinstance(url, str):
+        return ""
+    raw = url.strip()
+    if max_len is not None and max_len > 0:
+        raw = raw[:max_len]
+    if not raw or any(ord(ch) < 32 for ch in raw):
+        return ""
+    try:
+        parsed = urllib.parse.urlparse(raw)
+        if parsed.scheme.lower() in ("http", "https") and parsed.netloc:
+            return raw
+    except Exception:
+        pass
+    return ""
+
 
 def normalize_nigerian_phone(phone: str) -> str:
     """
@@ -39,7 +64,7 @@ def normalize_nigerian_phone(phone: str) -> str:
     Accepts: '08031234567', '+234 803 123 4567', '2348031234567', '090...', '070...', etc.
     Returns: '+2348031234567' or empty string if invalid.
     """
-    if not phone:
+    if not phone or not isinstance(phone, str):
         return ""
     digits = re.sub(r'[^\d]', '', phone)
     
@@ -55,17 +80,19 @@ def normalize_nigerian_phone(phone: str) -> str:
         return f"+{digits}"
     return ""
 
+
 def clean_whatsapp_digits(phone: str) -> str:
     """Returns raw digits suitable for wa.me link (e.g. '2348031234567')."""
     normalized = normalize_nigerian_phone(phone)
     return normalized.replace("+", "")
+
 
 def clean_instagram_handle(handle: str) -> str:
     """
     Cleans an Instagram handle.
     Converts 'https://instagram.com/mybusiness/' or '@mybusiness' into 'mybusiness'.
     """
-    if not handle:
+    if not handle or not isinstance(handle, str):
         return ""
     h = handle.strip()
     h = re.sub(r'^(https?:\/\/)?(www\.)?instagram\.com\/', '', h, flags=re.IGNORECASE)
@@ -73,12 +100,14 @@ def clean_instagram_handle(handle: str) -> str:
     h = re.sub(r'[^\w.]', '', h)
     return h[:30]
 
+
 def is_valid_email(email: str) -> bool:
     """Validates email format."""
-    if not email:
+    if not email or not isinstance(email, str):
         return False
     pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
     return bool(re.match(pattern, email.strip()))
+
 
 def is_valid_rc_number(rc_number: str) -> bool:
     """
@@ -95,12 +124,13 @@ def is_valid_rc_number(rc_number: str) -> bool:
     pattern = r'^(RC|BN|IT|LLP|LP)?[\s\-_]?[0-9]{5,8}$'
     return bool(re.match(pattern, rc))
 
+
 def upload_to_supabase_storage(raw_bytes: bytes, filename: str, content_type: str = "image/jpeg") -> str:
     """
     Uploads photo bytes to Supabase Storage and returns the permanent public URL.
     Returns None on failure or if Supabase is unconfigured/in test mode.
     """
-    if os.environ.get("LAGOS_TEST_MODE") == "1" or not SUPABASE_URL or not SUPABASE_KEY:
+    if os.environ.get("LAGOS_TEST_MODE", "").strip() == "1" or not SUPABASE_URL or not SUPABASE_KEY:
         return None
     try:
         url = f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_STORAGE_BUCKET}/{filename}"
@@ -117,10 +147,11 @@ def upload_to_supabase_storage(raw_bytes: bytes, filename: str, content_type: st
         print("[Supabase Storage] Upload error, falling back to local file:", e)
     return None
 
+
 def process_uploaded_photos(photos_raw: list, submission_id: str) -> list[str]:
     """
     Decodes up to 3 base64 image strings, validates magic bytes (JPEG/PNG/WebP),
-    uploads to Supabase Storage (permanent cloud CDN) or saves locally to data/uploads/,
+    uploads to Supabase Storage (permanent cloud CDN) or saves locally to UPLOAD_DIR (/uploads/...),
     and returns the list of accessible photo URLs.
     """
     if not isinstance(photos_raw, list):
@@ -128,6 +159,7 @@ def process_uploaded_photos(photos_raw: list, submission_id: str) -> list[str]:
 
     saved_paths = []
     os.makedirs(UPLOAD_DIR, exist_ok=True)
+    clean_id = re.sub(r'[^a-zA-Z0-9]', '', str(submission_id or ''))[:8] or 'sub'
 
     for idx, item in enumerate(photos_raw[:3]):
         if not isinstance(item, str) or not item.strip():
@@ -158,7 +190,6 @@ def process_uploaded_photos(photos_raw: list, submission_id: str) -> list[str]:
             else:
                 continue
 
-            clean_id = submission_id.replace('-', '')[:8]
             filename = f"vendor_{clean_id}_{idx + 1}{ext}"
 
             # 1. First attempt upload to Supabase Cloud Storage
@@ -172,11 +203,12 @@ def process_uploaded_photos(photos_raw: list, submission_id: str) -> list[str]:
             with open(file_path, "wb") as f:
                 f.write(raw_bytes)
 
-            saved_paths.append(f"/data/uploads/{filename}")
+            saved_paths.append(f"/uploads/{filename}")
         except Exception as e:
             print("[Upload] Error saving photo:", e)
 
     return saved_paths
+
 
 def validate_submission_payload(data: dict) -> tuple[bool, dict, str]:
     """
@@ -187,17 +219,28 @@ def validate_submission_payload(data: dict) -> tuple[bool, dict, str]:
         return False, {}, "Invalid JSON payload"
 
     business_name = sanitize_text(data.get("business_name", ""), max_len=100)
-    rc_number = sanitize_text(data.get("rc_number", ""), max_len=50).upper().strip()
-    category = str(data.get("category", "")).strip().lower()
+    raw_rc = data.get("rc_number", "")
+    rc_number = sanitize_text(raw_rc, max_len=50).upper().strip() if isinstance(raw_rc, str) else ""
+
+    raw_cat = data.get("category", "")
     area = sanitize_text(data.get("area", ""), max_len=80)
     description = sanitize_text(data.get("description", ""), max_len=800)
     price_range = sanitize_text(data.get("price_range", ""), max_len=60)
-    whatsapp_raw = str(data.get("whatsapp", "")).strip()
-    instagram_raw = str(data.get("instagram", "")).strip()
-    drive_link = sanitize_text(data.get("drive_link", ""), max_len=300)
-    plan_tier = str(data.get("plan_tier", "verified")).strip().lower()
+
+    raw_whatsapp = data.get("whatsapp", "")
+    whatsapp_raw = raw_whatsapp.strip() if isinstance(raw_whatsapp, str) else ""
+
+    raw_ig = data.get("instagram", "")
+    instagram_raw = raw_ig.strip() if isinstance(raw_ig, str) else ""
+
+    drive_link = sanitize_url(data.get("drive_link", ""), max_len=300)
+
+    raw_plan = data.get("plan_tier", "verified")
+    plan_tier = raw_plan.strip().lower() if isinstance(raw_plan, str) else "verified"
+
     contact_name = sanitize_text(data.get("contact_name", ""), max_len=100)
-    contact_email = str(data.get("contact_email", "")).strip().lower()
+    raw_email = data.get("contact_email", "")
+    contact_email = raw_email.strip().lower() if isinstance(raw_email, str) else ""
     photos_raw = data.get("photos", [])
 
     # Honeypot check (anti-bot)
@@ -208,11 +251,27 @@ def validate_submission_payload(data: dict) -> tuple[bool, dict, str]:
     if not business_name or len(business_name) < 2:
         return False, {}, "Business name must be at least 2 characters."
 
-    if not rc_number or len(rc_number) < 3:
-        return False, {}, "CAC Registration Number (RC or BN Number) is required. Lagos Updates only lists legally registered companies."
+    if not rc_number or not is_valid_rc_number(rc_number):
+        return False, {}, "Valid CAC Registration Number (RC or BN Number, e.g. RC 1849201) is required. Lagos Updates only lists legally registered companies."
 
-    if category not in VALID_CATEGORIES and not category.startswith("other"):
+    if not isinstance(raw_cat, str) or not raw_cat.strip():
         return False, {}, f"Invalid category. Must be one of: {', '.join(sorted(VALID_CATEGORIES))}"
+
+    cat_stripped = raw_cat.strip()
+    cat_lower = cat_stripped.lower()
+    if cat_lower in VALID_CATEGORIES:
+        category = cat_lower
+    else:
+        other_match = re.match(r'^other\s*:\s*(.+)$', cat_stripped, re.IGNORECASE)
+        if not other_match:
+            return False, {}, f"Invalid category. Must be one of: {', '.join(sorted(VALID_CATEGORIES))}"
+        raw_custom = other_match.group(1).strip()
+        if len(raw_custom) < 2:
+            return False, {}, "Custom category after 'other:' must be at least 2 characters."
+        custom_clean = sanitize_text(raw_custom, max_len=60)
+        if len(custom_clean) < 2:
+            return False, {}, "Custom category after 'other:' must be at least 2 characters."
+        category = f"other: {custom_clean.lower()}"
 
     if not area or len(area) < 2:
         return False, {}, "Neighborhood / Area is required (e.g. Ikoyi, Lekki Phase 1)."
@@ -230,7 +289,9 @@ def validate_submission_payload(data: dict) -> tuple[bool, dict, str]:
     if not contact_name or len(contact_name) < 2:
         return False, {}, "Contact person name is required."
 
-    if plan_tier not in VALID_PLANS:
+    if plan_tier == "standard":
+        plan_tier = "verified"
+    if plan_tier not in PLAN_PRICING:
         plan_tier = "verified"
 
     cleaned = {
@@ -251,3 +312,4 @@ def validate_submission_payload(data: dict) -> tuple[bool, dict, str]:
     }
 
     return True, cleaned, ""
+

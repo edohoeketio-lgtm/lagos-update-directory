@@ -333,6 +333,71 @@ class TestMobileLayoutAndUX(unittest.TestCase):
             self.assertIn("photos", l, f"Listing {l['name']} missing photos array")
             self.assertGreaterEqual(len(l["photos"]), 1, f"Listing {l['name']} photos array is empty")
 
+    def test_app_base_and_theme_color_meta_tags(self):
+        """All 5 HTML pages must declare <meta name='app-base'> and <meta name='theme-color' content='#FFFFFF'>."""
+        for page in HTML_PAGES:
+            page_path = os.path.join(BASE_DIR, page)
+            with open(page_path, "r", encoding="utf-8") as f:
+                content = f.read()
+            self.assertRegex(
+                content,
+                r'<meta\s+name=["\']app-base["\']\s+content=["\'][^"\']*["\']',
+                f"{page} missing <meta name='app-base'>",
+            )
+            self.assertRegex(
+                content,
+                r'<meta\s+name=["\']theme-color["\']\s+content=["\']#FFFFFF["\']',
+                f"{page} missing <meta name='theme-color' content='#FFFFFF'>",
+            )
+
+    def test_no_duplicate_html_ids(self):
+        """All 5 HTML pages must have zero duplicate static HTML element IDs."""
+        for page in HTML_PAGES:
+            page_path = os.path.join(BASE_DIR, page)
+            with open(page_path, "r", encoding="utf-8") as f:
+                content = f.read()
+            parser = HTMLTagValidator()
+            parser.feed(content)
+            self.assertEqual(len(parser.duplicate_ids), 0, f"Duplicate IDs in {page}: {parser.duplicate_ids}")
+
+    def test_m5_portal_security_and_contracts(self):
+        """Verify vendor.html and admin.html implement XSS guards, event delegation, subpath appUrl, and M5 controls."""
+        vendor_path = os.path.join(BASE_DIR, "vendor.html")
+        admin_path = os.path.join(BASE_DIR, "admin.html")
+        with open(vendor_path, "r", encoding="utf-8") as f:
+            vendor_html = f.read()
+        with open(admin_path, "r", encoding="utf-8") as f:
+            admin_html = f.read()
+
+        for name, html in (("vendor.html", vendor_html), ("admin.html", admin_html)):
+            self.assertRegex(html, r"function\s+escapeHtml\b", f"{name} missing function escapeHtml")
+            self.assertRegex(html, r"function\s+sanitizeUrl\b", f"{name} missing function sanitizeUrl")
+            self.assertIn("appUrl", html, f"{name} missing appUrl subpath helper")
+            self.assertNotRegex(html, r'onclick="[^"]*\$\{', f"{name} must not interpolate template values in inline onclick")
+
+        self.assertIn("paymentSucceeded", vendor_html)
+        self.assertIn("ensurePaymentConfig", vendor_html)
+        self.assertIn("isPaused", vendor_html)
+        self.assertNotIn('onclick="openBoostModal(', vendor_html)
+
+        m_unlock = re.search(
+            r"function\s+(?:checkAdminAuth|unlockAdmin)\b[\s\S]*?(?=\n\s*(?:async\s+)?function\s+(?:lockAdmin|adminFetch|switchAdminTab)\b)",
+            admin_html,
+        )
+        self.assertIsNotNone(m_unlock, "admin.html missing checkAdminAuth/unlockAdmin section")
+        self.assertIn("loadLiveListings()", m_unlock.group(0))
+        self.assertIn("toggle-active", admin_html)
+        self.assertIn("/api/admin/offers/send", admin_html)
+
+    def test_m5_portal_mobile_input_zoom_and_touch_targets(self):
+        """Verify vendor.html and admin.html enforce 16px mobile input font-size and >= 44px touch targets."""
+        for page in ("vendor.html", "admin.html"):
+            page_path = os.path.join(BASE_DIR, page)
+            with open(page_path, "r", encoding="utf-8") as f:
+                content = f.read()
+            self.assertIn("font-size: 16px !important", content, f"{page} missing 16px mobile input zoom protection")
+            self.assertRegex(content, r"min-height:\s*4[4-9]px", f"{page} missing >= 44px mobile touch targets")
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-NG">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="app-base" content="">
+  <meta name="theme-color" content="#FFFFFF">
   <title>Vendor Portal — Lagos Updates Directory</title>
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/png" href="img/logo.png">
@@ -96,7 +98,7 @@
       outline: none;
       transition: border 0.15s;
     }
-    .form-group input:focus, .form-group textarea:focus {
+    .form-group input:focus, .form-group textarea:focus, .form-group select:focus {
       border-color: #000000;
     }
     .btn-vendor-primary {
@@ -267,6 +269,13 @@
       .vendor-nav {
         padding: 12px 16px;
       }
+      .vendor-nav a, .vendor-nav button {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+      }
       .vendor-brand img {
         height: 28px !important;
       }
@@ -293,7 +302,8 @@
         align-items: center;
         justify-content: center;
       }
-      .form-group input, .form-group textarea, .form-group select {
+      .form-group input, .form-group textarea, .form-group select,
+      input:not([type="radio"]):not([type="checkbox"]), textarea, select {
         font-size: 16px !important; /* Prevents iOS auto-zoom on input focus */
         padding: 12px 14px;
       }
@@ -406,7 +416,7 @@
     }
   </style>
 </head>
-<body>
+<body data-page="vendor">
 
   <!-- Top Navigation -->
   <nav class="vendor-nav">
@@ -419,7 +429,7 @@
       <div id="nav-user-bar" class="vendor-user-meta" style="display:none;">
         <a href="/index.html?action=list_business" style="padding:8px 12px; border:1px solid #000; border-radius:8px; background:#000; color:#FFF; text-decoration:none; font-size:0.82rem; font-weight:700; white-space:nowrap;">+ List</a>
         <span id="nav-user-email" style="font-size:0.85rem; font-weight:600; color:#222; max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
-        <button onclick="vendorLogout()" style="padding:7px 12px; border:1px solid #CCC; border-radius:8px; background:#FFF; cursor:pointer; font-weight:700; font-size:0.82rem; white-space:nowrap;">Log Out</button>
+        <button type="button" id="btn-vendor-logout" style="padding:7px 12px; border:1px solid #CCC; border-radius:8px; background:#FFF; cursor:pointer; font-weight:700; font-size:0.82rem; white-space:nowrap;">Log Out</button>
       </div>
     </div>
   </nav>
@@ -429,7 +439,7 @@
     <!-- 1. AUTHENTICATION VIEW -->
     <div id="auth-section" class="auth-card">
       <div style="margin-bottom:20px;">
-        <button type="button" onclick="window.LagosAuth && window.LagosAuth.signInWithGoogle()" style="display:flex; align-items:center; justify-content:center; gap:10px; width:100%; padding:13px 20px; border:1px solid #D1D5DB; border-radius:9999px; background:#FFFFFF; font-weight:700; font-size:0.95rem; cursor:pointer; color:#111827; box-shadow:0 1px 3px rgba(0,0,0,0.05); transition:background 0.15s ease;">
+        <button type="button" id="btn-google-signin" style="display:flex; align-items:center; justify-content:center; gap:10px; width:100%; padding:13px 20px; border:1px solid #D1D5DB; border-radius:9999px; background:#FFFFFF; font-weight:700; font-size:0.95rem; cursor:pointer; color:#111827; box-shadow:0 1px 3px rgba(0,0,0,0.05); transition:background 0.15s ease;">
           <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/></svg>
           Continue with Google
         </button>
@@ -440,19 +450,19 @@
         </div>
       </div>
 
-      <div class="auth-tabs">
-        <div id="tab-login" class="auth-tab active" onclick="switchAuthTab('login')">Sign In</div>
-        <div id="tab-register" class="auth-tab" onclick="switchAuthTab('register')">Create Account</div>
+      <div class="auth-tabs" role="tablist">
+        <div id="tab-login" class="auth-tab active" role="tab" tabindex="0" aria-selected="true" data-auth-tab="login">Sign In</div>
+        <div id="tab-register" class="auth-tab" role="tab" tabindex="0" aria-selected="false" data-auth-tab="register">Create Account</div>
       </div>
 
       <!-- Sign In Form -->
-      <form id="form-login" onsubmit="handleLogin(event)">
+      <form id="form-login">
         <div class="form-group">
-          <label>Business Email</label>
+          <label for="login-email">Business Email</label>
           <input type="email" id="login-email" required placeholder="vendor@business.ng">
         </div>
         <div class="form-group">
-          <label>Password / Passcode</label>
+          <label for="login-password">Password / Passcode</label>
           <input type="password" id="login-password" required placeholder="••••••••">
         </div>
         <button type="submit" class="btn-vendor-primary">Sign In to Dashboard</button>
@@ -460,27 +470,27 @@
       </form>
 
       <!-- Register Form -->
-      <form id="form-register" style="display:none;" onsubmit="handleRegister(event)">
+      <form id="form-register" style="display:none;">
         <div class="form-group">
-          <label>Registered Business Name <span style="color:#DC2626;">*</span></label>
+          <label for="reg-name">Registered Business Name <span style="color:#DC2626;">*</span></label>
           <input type="text" id="reg-name" required placeholder="e.g. Circa Lagos Ltd">
         </div>
         <div class="form-group">
-          <label>CAC Registration Number (RC / BN Number) <span style="color:#DC2626;">*</span></label>
+          <label for="reg-rc">CAC Registration Number (RC / BN Number) <span style="color:#DC2626;">*</span></label>
           <input type="text" id="reg-rc" required placeholder="e.g. RC 1849201 or BN 3829104">
           <div style="font-size:0.8rem; color:#6B7280; margin-top:4px;">Mandatory. Lagos Updates only lists registered Nigerian companies.</div>
         </div>
         <div class="form-group">
-          <label>Business Email <span style="color:#DC2626;">*</span></label>
+          <label for="reg-email">Business Email <span style="color:#DC2626;">*</span></label>
           <input type="email" id="reg-email" required placeholder="contact@circalagos.ng">
         </div>
         <div class="form-group">
-          <label>WhatsApp Number</label>
+          <label for="reg-whatsapp">WhatsApp Number</label>
           <input type="tel" id="reg-whatsapp" placeholder="08012345678">
         </div>
         <div class="form-group">
-          <label>Create Password</label>
-          <input type="password" id="reg-password" required placeholder="Minimum 6 characters">
+          <label for="reg-password">Create Password</label>
+          <input type="password" id="reg-password" required minlength="8" placeholder="Minimum 8 characters">
         </div>
         <button type="submit" class="btn-vendor-primary">Create Vendor Account</button>
         <p id="reg-error" style="color:#DC2626;font-size:0.85rem;margin-top:12px;display:none;"></p>
@@ -504,48 +514,48 @@
   </div>
 
   <!-- 3. EDIT LISTING MODAL -->
-  <div id="edit-modal-wrap" class="edit-modal-backdrop" style="display:none;">
+  <div id="edit-modal-wrap" class="edit-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title" style="display:none;">
     <div class="edit-modal">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
-        <h2 style="font-size:1.3rem;font-weight:800;margin:0;">Request Listing Changes</h2>
-        <button onclick="closeEditModal()" style="border:none;background:none;font-size:1.5rem;cursor:pointer;">&times;</button>
+        <h2 id="edit-modal-title" style="font-size:1.3rem;font-weight:800;margin:0;">Request Listing Changes</h2>
+        <button type="button" id="edit-modal-close" aria-label="Close edit modal" style="border:none;background:none;font-size:1.5rem;cursor:pointer;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;">&times;</button>
       </div>
       <p style="font-size:0.85rem;color:#717171;margin-bottom:20px;">
         All modifications are verified by Lagos Updates editors before publishing live to the public directory.
       </p>
 
-      <form id="form-edit-listing" onsubmit="submitEditRequest(event)">
+      <form id="form-edit-listing">
         <input type="hidden" id="edit-listing-id">
         <div class="form-group">
-          <label>Business Name</label>
+          <label for="edit-name">Business Name</label>
           <input type="text" id="edit-name" required>
         </div>
         <div class="form-group">
-          <label>Neighborhood / Area</label>
+          <label for="edit-area">Neighborhood / Area</label>
           <input type="text" id="edit-area" required placeholder="e.g. Victoria Island, Lagos">
         </div>
         <div class="form-group">
-          <label>Price Range</label>
+          <label for="edit-price">Price Range</label>
           <input type="text" id="edit-price" placeholder="e.g. ₦150,000 / night">
         </div>
         <div class="form-group">
-          <label>Direct Phone</label>
+          <label for="edit-phone">Direct Phone</label>
           <input type="tel" id="edit-phone">
         </div>
         <div class="form-group">
-          <label>WhatsApp</label>
+          <label for="edit-whatsapp">WhatsApp</label>
           <input type="tel" id="edit-whatsapp">
         </div>
         <div class="form-group">
-          <label>Instagram Handle</label>
+          <label for="edit-instagram">Instagram Handle</label>
           <input type="text" id="edit-instagram" placeholder="@handle">
         </div>
         <div class="form-group">
-          <label>Description</label>
+          <label for="edit-description">Description</label>
           <textarea id="edit-description" rows="3"></textarea>
         </div>
         <div class="modal-actions" style="display:flex; gap:10px; margin-top:20px;">
-          <button type="button" onclick="closeEditModal()" style="flex:1;padding:12px;border:1px solid #CCC;background:#FFF;border-radius:10px;font-weight:700;cursor:pointer;min-height:46px;">Cancel</button>
+          <button type="button" id="edit-modal-cancel" style="flex:1;padding:12px;border:1px solid #CCC;background:#FFF;border-radius:10px;font-weight:700;cursor:pointer;min-height:46px;">Cancel</button>
           <button type="submit" class="btn-vendor-primary" style="flex:2;min-height:46px;border-radius:10px;">Submit for Admin Verification</button>
         </div>
       </form>
@@ -553,17 +563,17 @@
   </div>
 
   <!-- 4. BOOST LISTING MODAL -->
-  <div id="boost-modal-wrap" class="edit-modal-backdrop" style="display:none;">
+  <div id="boost-modal-wrap" class="edit-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="boost-modal-title" style="display:none;">
     <div class="edit-modal">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
-        <h2 style="font-size:1.3rem;font-weight:800;margin:0;">⚡ Boost Listing Visibility</h2>
-        <button onclick="closeBoostModal()" style="border:none;background:none;font-size:1.6rem;cursor:pointer;padding:4px 8px;min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:center;">&times;</button>
+        <h2 id="boost-modal-title" style="font-size:1.3rem;font-weight:800;margin:0;">⚡ Boost Listing Visibility</h2>
+        <button type="button" id="boost-modal-close" aria-label="Close boost modal" style="border:none;background:none;font-size:1.6rem;cursor:pointer;padding:4px 8px;min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:center;">&times;</button>
       </div>
       <p style="font-size:0.85rem;color:#717171;margin-bottom:20px;">
         Pin your business to the top of the Lagos Updates Directory 6-column feed to drive immediate WhatsApp leads.
       </p>
 
-      <form id="form-boost-listing" onsubmit="submitBoostRequest(event)">
+      <form id="form-boost-listing">
         <input type="hidden" id="boost-listing-id">
         <div class="form-group">
           <label>Select Boost Duration</label>
@@ -571,21 +581,21 @@
             <label class="boost-option-card" style="border:1px solid #D1D5DB; border-radius:12px; padding:14px; display:flex; align-items:flex-start; gap:12px; cursor:pointer; background:#FFF;">
               <input type="radio" name="boost_duration" value="1_week" style="width:20px; height:20px; margin-top:2px; flex-shrink:0;">
               <div>
-                <strong style="display:block;font-size:0.95rem;color:#111;">🚀 1-Week Boost (7 Days) &middot; ₦35,000</strong>
+                <strong id="boost-title-1_week" style="display:block;font-size:0.95rem;color:#111;">🚀 1-Week Featured Boost (7 Days) &middot; ₦35,000</strong>
                 <span style="font-size:0.8rem;color:#717171;line-height:1.4;display:block;margin-top:2px;">Fast crowd surge for weekend events and promotions (~₦5,000/day)</span>
               </div>
             </label>
             <label class="boost-option-card" style="border:1px solid #D1D5DB; border-radius:12px; padding:14px; display:flex; align-items:flex-start; gap:12px; cursor:pointer; background:#FFF;">
               <input type="radio" name="boost_duration" value="2_weeks" style="width:20px; height:20px; margin-top:2px; flex-shrink:0;">
               <div>
-                <strong style="display:block;font-size:0.95rem;color:#111;">🔥 2-Week Boost (14 Days) &middot; ₦60,000</strong>
-                <span style="font-size:0.8rem;color:#717171;line-height:1.4;display:block;margin-top:2px;">Save ₦10,000 &middot; Perfect for mid-month campaigns</span>
+                <strong id="boost-title-2_weeks" style="display:block;font-size:0.95rem;color:#111;">🔥 2-Week Featured Boost (14 Days) &middot; ₦60,000</strong>
+                <span style="font-size:0.8rem;color:#717171;line-height:1.4;display:block;margin-top:2px;">Perfect for mid-month visibility campaigns</span>
               </div>
             </label>
             <label class="boost-option-card" style="border:2px solid #FFD400; background:#FFFDF0; border-radius:12px; padding:14px; display:flex; align-items:flex-start; gap:12px; cursor:pointer;">
               <input type="radio" name="boost_duration" value="1_month" checked style="width:20px; height:20px; margin-top:2px; flex-shrink:0;">
               <div>
-                <strong style="display:block;font-size:0.95rem;color:#92400E;">👑 1-Month Featured (30 Days) &middot; ₦100,000</strong>
+                <strong id="boost-title-1_month" style="display:block;font-size:0.95rem;color:#92400E;">👑 1-Month Featured Boost (30 Days) &middot; ₦100,000</strong>
                 <span style="font-size:0.8rem;color:#78350F;line-height:1.4;display:block;margin-top:2px;">Top-row priority placement &middot; Best ROI (~₦3,333/day)</span>
               </div>
             </label>
@@ -593,11 +603,11 @@
         </div>
 
         <div style="background:#F9FAFB; border:1px solid #E5E7EB; border-radius:10px; padding:14px; margin:16px 0; font-size:0.85rem; color:#4B5563;">
-          💳 <b>Payment Process:</b> Once submitted, Lagos Updates Editorial Desk verifies your payment and activates your boost within 1 hour.
+          💳 <b>Instant Activation:</b> Payments are verified automatically via Flutterwave and your listing boost goes live immediately.
         </div>
 
         <div class="modal-actions" style="display:flex; gap:10px; margin-top:20px;">
-          <button type="button" onclick="closeBoostModal()" style="flex:1;padding:12px;border:1px solid #CCC;background:#FFF;border-radius:10px;font-weight:700;cursor:pointer;min-height:46px;">Cancel</button>
+          <button type="button" id="boost-modal-cancel" style="flex:1;padding:12px;border:1px solid #CCC;background:#FFF;border-radius:10px;font-weight:700;cursor:pointer;min-height:46px;">Cancel</button>
           <button type="submit" class="btn-vendor-primary" style="flex:2;background:#FFD400;color:#000;min-height:46px;border-radius:10px;">Confirm & Activate Boost</button>
         </div>
       </form>
@@ -605,14 +615,113 @@
   </div>
 
   <script>
+    function safeAppUrl(path) {
+      return typeof window.appUrl === 'function' ? window.appUrl(path) : path;
+    }
+
+    function escapeHtml(str) {
+      if (!str && str !== 0) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function sanitizeUrl(url) {
+      if (!url || typeof url !== 'string') return '';
+      const trimmed = url.trim();
+      if (!trimmed) return '';
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      if (/^\/(?!\/)(?:uploads|img)\//i.test(trimmed)) return safeAppUrl(trimmed);
+      if (/^(?:uploads|img)\//i.test(trimmed)) return safeAppUrl('/' + trimmed);
+      return '';
+    }
+
+    const DEFAULT_PRICING = {
+      plans: {
+        verified:    { label: 'Standard Verified Listing', amount: 30000,  active_days: 30, featured_days: 0,  promoted: false },
+        featured_1w: { label: '1-Week Featured',           amount: 35000,  active_days: 30, featured_days: 7,  promoted: true },
+        featured_2w: { label: '2-Week Featured',           amount: 60000,  active_days: 30, featured_days: 14, promoted: true },
+        featured:    { label: '1-Month Featured',          amount: 100000, active_days: 30, featured_days: 30, promoted: true }
+      },
+      boosts: {
+        '1_week':  { label: '1-Week Featured Boost',  amount: 35000,  days: 7 },
+        '2_weeks': { label: '2-Week Featured Boost',  amount: 60000,  days: 14 },
+        '1_month': { label: '1-Month Featured Boost', amount: 100000, days: 30 }
+      },
+      renewal: {
+        '1_month': { label: 'Monthly Listing Renewal', amount: 30000, days: 30 }
+      }
+    };
+
+    let cachedPricing = DEFAULT_PRICING;
     let activeToken = localStorage.getItem('lagos_vendor_token') || localStorage.getItem('lagos_session_token') || '';
     let currentVendor = null;
     let currentListings = [];
     let currentSubmissions = [];
 
+    function hydrateBoostModalPricing(pricing) {
+      const boosts = (pricing && pricing.boosts) || DEFAULT_PRICING.boosts;
+      const b1w = boosts['1_week'] || DEFAULT_PRICING.boosts['1_week'];
+      const b2w = boosts['2_weeks'] || DEFAULT_PRICING.boosts['2_weeks'];
+      const b1m = boosts['1_month'] || DEFAULT_PRICING.boosts['1_month'];
+      const el1w = document.getElementById('boost-title-1_week');
+      const el2w = document.getElementById('boost-title-2_weeks');
+      const el1m = document.getElementById('boost-title-1_month');
+      if (el1w) el1w.textContent = `🚀 ${b1w.label || '1-Week Featured Boost'} (${Number(b1w.days || 7)} Days) · ₦${Number(b1w.amount || 35000).toLocaleString()}`;
+      if (el2w) el2w.textContent = `🔥 ${b2w.label || '2-Week Featured Boost'} (${Number(b2w.days || 14)} Days) · ₦${Number(b2w.amount || 60000).toLocaleString()}`;
+      if (el1m) el1m.textContent = `👑 ${b1m.label || '1-Month Featured Boost'} (${Number(b1m.days || 30)} Days) · ₦${Number(b1m.amount || 100000).toLocaleString()}`;
+    }
+
+    async function loadPricingConfig() {
+      try {
+        if (typeof window.ensurePaymentConfig === 'function') {
+          await window.ensurePaymentConfig();
+        }
+        if (typeof window.getPaymentPricing === 'function') {
+          const p = await window.getPaymentPricing();
+          if (p && typeof p === 'object') {
+            cachedPricing = {
+              plans: p.plans || DEFAULT_PRICING.plans,
+              boosts: p.boosts || DEFAULT_PRICING.boosts,
+              renewal: p.renewal || DEFAULT_PRICING.renewal
+            };
+          }
+        }
+      } catch (_) {}
+      hydrateBoostModalPricing(cachedPricing);
+      return cachedPricing;
+    }
+
+    function resolvePlanInfo(sub, pricing) {
+      const plans = (pricing && pricing.plans) || DEFAULT_PRICING.plans;
+      let tier = String((sub && sub.plan_tier) || 'verified').trim().toLowerCase();
+      if (tier === 'standard') tier = 'verified';
+      if (tier === 'featured_1m') tier = 'featured';
+      const spec = plans[tier] || DEFAULT_PRICING.plans[tier] || DEFAULT_PRICING.plans.verified;
+      const rawSubAmount = sub && (Number(sub.amount) > 0 ? Number(sub.amount) : (Number(sub.payment_amount) > 0 ? Number(sub.payment_amount) : 0));
+      const amount = rawSubAmount > 0 ? rawSubAmount : Number(spec.amount || 30000);
+      const label = spec.label || (spec.promoted ? 'Featured Placement' : 'Standard Verified Listing');
+      return {
+        tier,
+        label,
+        amount,
+        formattedAmount: `₦${amount.toLocaleString()}`,
+        promoted: Boolean(spec.promoted),
+        activeDays: Number(spec.active_days || 30),
+        featuredDays: Number(spec.featured_days || 0)
+      };
+    }
+
     function switchAuthTab(tab) {
-      document.getElementById('tab-login').classList.toggle('active', tab === 'login');
-      document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+      const loginTab = document.getElementById('tab-login');
+      const regTab = document.getElementById('tab-register');
+      loginTab.classList.toggle('active', tab === 'login');
+      regTab.classList.toggle('active', tab === 'register');
+      loginTab.setAttribute('aria-selected', tab === 'login' ? 'true' : 'false');
+      regTab.setAttribute('aria-selected', tab === 'register' ? 'true' : 'false');
       document.getElementById('form-login').style.display = tab === 'login' ? 'block' : 'none';
       document.getElementById('form-register').style.display = tab === 'register' ? 'block' : 'none';
       document.getElementById('login-error').style.display = 'none';
@@ -626,12 +735,12 @@
       const errEl = document.getElementById('login-error');
 
       try {
-        const res = await fetch('/api/vendor/login', {
+        const res = await fetch(safeAppUrl('/api/vendor/login'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           errEl.textContent = data.error || 'Login failed';
           errEl.style.display = 'block';
@@ -646,20 +755,18 @@
 
         if (typeof window.trackEvent === 'function') {
           window.trackEvent('vendor_login_success', {
-            email: email,
             vendor_id: data.vendor ? data.vendor.id : null,
             business_name: data.vendor ? data.vendor.business_name : null
           });
         }
         if (typeof window.identifyVendor === 'function' && data.vendor) {
           window.identifyVendor(String(data.vendor.id), {
-            email: data.vendor.email,
             business_name: data.vendor.business_name,
             role: 'vendor'
           });
         }
 
-        loadDashboard();
+        await loadDashboard();
       } catch (err) {
         errEl.textContent = 'Server connection error.';
         errEl.style.display = 'block';
@@ -675,13 +782,19 @@
       const password = document.getElementById('reg-password').value;
       const errEl = document.getElementById('reg-error');
 
+      if (password.length < 8) {
+        errEl.textContent = 'Password must be at least 8 characters.';
+        errEl.style.display = 'block';
+        return;
+      }
+
       try {
-        const res = await fetch('/api/vendor/register', {
+        const res = await fetch(safeAppUrl('/api/vendor/register'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_name: name, rc_number: rc, email, whatsapp, password })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           errEl.textContent = data.error || 'Registration failed';
           errEl.style.display = 'block';
@@ -696,19 +809,17 @@
 
         if (typeof window.trackEvent === 'function') {
           window.trackEvent('vendor_register_success', {
-            email: email,
             business_name: name
           });
         }
         if (typeof window.identifyVendor === 'function' && data.vendor) {
           window.identifyVendor(String(data.vendor.id), {
-            email: data.vendor.email,
             business_name: data.vendor.business_name,
             role: 'vendor'
           });
         }
 
-        loadDashboard();
+        await loadDashboard();
       } catch (err) {
         errEl.textContent = 'Server connection error.';
         errEl.style.display = 'block';
@@ -719,16 +830,25 @@
       if (typeof window.trackEvent === 'function') {
         window.trackEvent('vendor_logout');
       }
+      const tokenBeforeClear = activeToken || localStorage.getItem('lagos_session_token') || localStorage.getItem('lagos_vendor_token') || (window.LagosAuth && window.LagosAuth.getToken()) || '';
+      if (window.LagosAuth && typeof window.LagosAuth.signOut === 'function') {
+        window.LagosAuth.signOut();
+      } else if (tokenBeforeClear && typeof fetch === 'function') {
+        try {
+          fetch(safeAppUrl('/api/auth/logout'), {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${tokenBeforeClear}` }
+          }).catch(() => {});
+        } catch (_) {}
+      }
       localStorage.removeItem('lagos_vendor_token');
       localStorage.removeItem('lagos_vendor_user');
       localStorage.removeItem('lagos_session_token');
       localStorage.removeItem('lagos_auth_user');
-      if (window.LagosAuth && typeof window.LagosAuth.signOut === 'function') {
-        window.LagosAuth.signOut();
-      }
       activeToken = '';
       currentVendor = null;
       currentSubmissions = [];
+      currentListings = [];
       document.getElementById('auth-section').style.display = 'block';
       document.getElementById('dashboard-section').style.display = 'none';
       document.getElementById('nav-user-bar').style.display = 'none';
@@ -743,6 +863,8 @@
         return;
       }
 
+      await loadPricingConfig();
+
       // Check cached user for immediate optimistic UI rendering
       let cachedUser = null;
       try {
@@ -754,7 +876,7 @@
       }
 
       try {
-        const res = await fetch('/api/vendor/listings', {
+        const res = await fetch(safeAppUrl('/api/vendor/listings'), {
           headers: { 'Authorization': `Bearer ${activeToken}` }
         });
         if (res.status === 401 || res.status === 403) {
@@ -762,17 +884,17 @@
           return;
         }
         if (res.ok) {
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           currentListings = data.listings || [];
         }
 
         // Fetch vendor info
         try {
-          const meRes = await fetch('/api/vendor/me', {
+          const meRes = await fetch(safeAppUrl('/api/vendor/me'), {
             headers: { 'Authorization': `Bearer ${activeToken}` }
           });
           if (meRes.ok) {
-            const meData = await meRes.json();
+            const meData = await meRes.json().catch(() => ({}));
             if (meData.vendor) {
               currentVendor = meData.vendor;
               localStorage.setItem('lagos_vendor_user', JSON.stringify(currentVendor));
@@ -783,11 +905,11 @@
 
         // Fetch vendor applications/submissions
         try {
-          const subsRes = await fetch('/api/vendor/submissions', {
+          const subsRes = await fetch(safeAppUrl('/api/vendor/submissions'), {
             headers: { 'Authorization': `Bearer ${activeToken}` }
           });
           if (subsRes.ok) {
-            const subsData = await subsRes.json();
+            const subsData = await subsRes.json().catch(() => ({}));
             currentSubmissions = subsData.submissions || [];
           }
         } catch (_) {}
@@ -805,7 +927,7 @@
       document.getElementById('auth-section').style.display = 'none';
       document.getElementById('dashboard-section').style.display = 'block';
       document.getElementById('nav-user-bar').style.display = 'flex';
-      
+
       if (currentVendor) {
         const v = currentVendor;
         const name = v.business_name || v.display_name || (v.email ? v.email.split('@')[0] : 'Vendor');
@@ -817,31 +939,39 @@
       const listEl = document.getElementById('listings-list');
       listEl.innerHTML = '';
 
+      const pricing = cachedPricing || DEFAULT_PRICING;
+      const renewalSpec = (pricing.renewal && pricing.renewal['1_month']) || DEFAULT_PRICING.renewal['1_month'];
+      const renewalAmtNgn = `₦${Number(renewalSpec.amount || 30000).toLocaleString()}`;
+      const b1w = (pricing.boosts && pricing.boosts['1_week']) || DEFAULT_PRICING.boosts['1_week'];
+      const b2w = (pricing.boosts && pricing.boosts['2_weeks']) || DEFAULT_PRICING.boosts['2_weeks'];
+      const b1m = (pricing.boosts && pricing.boosts['1_month']) || DEFAULT_PRICING.boosts['1_month'];
+
       // Check for rejected submissions
       const rejectedSubmissions = currentSubmissions.filter(s => s.status === 'rejected');
       if (rejectedSubmissions.length > 0) {
         rejectedSubmissions.forEach(sub => {
+          const refCode = String(sub.ref_id || sub.id || '').slice(0, 8).toUpperCase();
           const banner = document.createElement('div');
           banner.style.cssText = 'background:#FEF2F2; border:1px solid #FCA5A5; border-radius:14px; padding:18px 22px; margin-bottom:20px; box-shadow:0 2px 8px rgba(220,38,38,0.06); display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px;';
           banner.innerHTML = `
             <div style="flex:1; min-width:260px;">
               <div style="font-weight:800; font-size:1.05rem; color:#991B1B; display:flex; align-items:center; gap:8px;">
-                <span>❌</span> Application Not Approved: <strong>${sub.business_name}</strong>
+                <span>❌</span> Application Not Approved: <strong>${escapeHtml(sub.business_name)}</strong>
               </div>
               <div style="font-size:0.85rem; color:#B91C1C; margin-top:5px; line-height:1.5;">
-                Ref: <code style="background:#FEE2E2; padding:2px 6px; border-radius:4px; font-weight:700;">${(sub.ref_id || sub.id).slice(0, 8).toUpperCase()}</code> &middot; 
-                CAC Reg: <b>${sub.rc_number || 'Unverified'}</b> &middot; 
-                Category: <b>${sub.category}</b>
+                Ref: <code style="background:#FEE2E2; padding:2px 6px; border-radius:4px; font-weight:700;">${escapeHtml(refCode)}</code> &middot;
+                CAC Reg: <b>${escapeHtml(sub.rc_number || 'Unverified')}</b> &middot;
+                Category: <b>${escapeHtml(sub.category)}</b>
               </div>
               <div style="background:#FFFFFF; border:1px solid #FECACA; border-radius:8px; padding:10px 14px; margin-top:10px; font-size:0.85rem; color:#7F1D1D; line-height:1.5;">
-                <strong>Reason for Rejection:</strong> ${sub.notes || 'Business credentials or CAC registration could not be verified according to Lagos Updates standards.'}
+                <strong>Reason for Rejection:</strong> ${escapeHtml(sub.notes || 'Business credentials or CAC registration could not be verified according to Lagos Updates standards.')}
               </div>
             </div>
             <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-end;">
               <span style="font-size:0.8rem; font-weight:800; background:#FEE2E2; color:#991B1B; padding:6px 14px; border-radius:9999px; border:1px solid #FCA5A5;">
                 Rejected
               </span>
-              <a href="/index.html?action=list_business" style="font-size:0.82rem; font-weight:700; color:#991B1B; text-decoration:underline; margin-top:4px;">
+              <a href="${escapeHtml(safeAppUrl('/index.html?action=list_business'))}" style="font-size:0.82rem; font-weight:700; color:#991B1B; text-decoration:underline; margin-top:4px;">
                 Re-apply with updated CAC &rarr;
               </a>
             </div>
@@ -854,12 +984,15 @@
       const acceptedSubmissions = currentSubmissions.filter(s => s.status === 'accepted' && s.payment_status !== 'paid');
       if (acceptedSubmissions.length > 0) {
         acceptedSubmissions.forEach(sub => {
-          const isFeatured = sub.plan_tier === 'featured' || sub.plan_tier === 'featured_1w';
-          const feeNgn = isFeatured ? '₦60,000' : '₦30,000';
-          const tierTitle = isFeatured ? '⭐ Featured Placement (Top of Feed)' : '✓ Standard Verified Business Listing';
+          const planInfo = resolvePlanInfo(sub, pricing);
+          const tierTitle = planInfo.promoted
+            ? `⭐ ${planInfo.label} (${planInfo.featuredDays}d Featured · ${planInfo.activeDays}d Active)`
+            : `✓ ${planInfo.label} (${planInfo.activeDays}d Active)`;
+          const feeNgn = planInfo.formattedAmount;
+          const refCode = String(sub.ref_id || sub.id || '').slice(0, 8).toUpperCase();
 
           const banner = document.createElement('div');
-          banner.id = `sub-pay-banner-${sub.id}`;
+          banner.id = `sub-pay-banner-${String(sub.id || '').replace(/[^a-zA-Z0-9_-]/g, '')}`;
           banner.style.cssText = 'background: linear-gradient(135deg, #FFFDF0 0%, #FEF9C3 100%); border: 2px solid #F59E0B; border-radius: 16px; padding: 22px 24px; margin-bottom: 22px; box-shadow: 0 4px 14px rgba(245,158,11,0.12); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;';
           banner.innerHTML = `
             <div style="flex: 1; min-width: 280px;">
@@ -868,17 +1001,17 @@
                 <span style="font-weight: 800; font-size: 1.15rem; color: #92400E;">Application Approved: <strong>${escapeHtml(sub.business_name)}</strong></span>
               </div>
               <div style="font-size: 0.88rem; color: #78350F; line-height: 1.5; margin-bottom: 8px;">
-                Congratulations! Your CAC registration and business credentials have been officially approved. Complete your one-time activation fee to publish your listing live across Lagos immediately.
+                Congratulations! Your CAC registration and business credentials have been officially approved. Complete your activation fee to publish your listing live for ${escapeHtml(planInfo.activeDays)} days across Lagos immediately.
               </div>
               <div style="font-size: 0.82rem; color: #B45309; display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
-                <span>Ref: <code style="background: #FEF3C7; padding: 2px 6px; border-radius: 4px; font-weight: 700;">${(sub.ref_id || sub.id).slice(0, 8).toUpperCase()}</code></span>
-                <span>Tier: <strong>${tierTitle}</strong></span>
-                <span>Activation Fee: <strong style="color: #047857; font-size: 0.95rem;">${feeNgn}</strong></span>
+                <span>Ref: <code style="background: #FEF3C7; padding: 2px 6px; border-radius: 4px; font-weight: 700;">${escapeHtml(refCode)}</code></span>
+                <span>Tier: <strong>${escapeHtml(tierTitle)}</strong></span>
+                <span>Activation Fee: <strong style="color: #047857; font-size: 0.95rem;">${escapeHtml(feeNgn)}</strong></span>
               </div>
             </div>
             <div>
-              <button type="button" onclick="triggerSubmissionPayment('${sub.id}')" style="background: #FFD400; color: #111827; font-weight: 800; font-size: 0.95rem; border: none; padding: 14px 26px; border-radius: 9999px; cursor: pointer; box-shadow: 0 4px 12px rgba(255,212,0,0.4); display: inline-flex; align-items: center; gap: 8px;">
-                💳 Pay ${feeNgn} & Go Live &rarr;
+              <button type="button" data-action="pay-submission" data-sub-id="${escapeHtml(sub.id)}" style="background: #FFD400; color: #111827; font-weight: 800; font-size: 0.95rem; border: none; padding: 14px 26px; border-radius: 9999px; cursor: pointer; box-shadow: 0 4px 12px rgba(255,212,0,0.4); display: inline-flex; align-items: center; gap: 8px; min-height: 44px;">
+                💳 Pay ${escapeHtml(feeNgn)} &amp; Go Live &rarr;
               </button>
             </div>
           `;
@@ -890,6 +1023,7 @@
       const pendingSubmissions = currentSubmissions.filter(s => s.status === 'pending');
       if (pendingSubmissions.length > 0) {
         pendingSubmissions.forEach(sub => {
+          const refCode = String(sub.ref_id || sub.id || '').slice(0, 8).toUpperCase();
           const banner = document.createElement('div');
           banner.style.cssText = 'background:#F0FDF4; border:1px solid #BBF7D0; border-radius:14px; padding:18px 22px; margin-bottom:20px; box-shadow:0 2px 8px rgba(0,0,0,0.03); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;';
           banner.innerHTML = `
@@ -898,9 +1032,9 @@
                 <span>🌿</span> Application Received: <strong>${escapeHtml(sub.business_name)}</strong>
               </div>
               <div style="font-size:0.85rem; color:#15803D; margin-top:5px; line-height:1.5;">
-                Reference: <code style="background:#DCFCE7; padding:2px 6px; border-radius:4px; font-weight:700;">${(sub.ref_id || sub.id).slice(0, 8).toUpperCase()}</code> &middot; 
-                Area: <b>${escapeHtml(sub.area)}</b> &middot; 
-                Category: <b>${escapeHtml(sub.category)}</b> &middot; 
+                Reference: <code style="background:#DCFCE7; padding:2px 6px; border-radius:4px; font-weight:700;">${escapeHtml(refCode)}</code> &middot;
+                Area: <b>${escapeHtml(sub.area)}</b> &middot;
+                Category: <b>${escapeHtml(sub.category)}</b> &middot;
                 Status: <b>Under Editorial Review</b>
               </div>
               <div style="font-size:0.82rem; color:#4B5563; margin-top:4px;">
@@ -918,15 +1052,18 @@
       }
 
       if (currentListings.length === 0 && pendingSubmissions.length === 0 && acceptedSubmissions.length === 0) {
-        listEl.innerHTML = `
-          <div class="listing-box" style="text-align:center;padding:48px;">
-            <div style="font-size:2.5rem;margin-bottom:12px;">🏢</div>
-            <h3 style="font-size:1.2rem;font-weight:800;margin-bottom:6px;">Welcome to your Vendor Portal</h3>
-            <p style="color:#717171;font-size:0.9rem;max-width:440px;margin:0 auto 20px;">
-              You have no active listings yet. Submit your registered business today to get verified, receive direct WhatsApp inquiries, and track visitor views.
-            </p>
-            <a href="/index.html?action=list_business" class="btn-vendor-primary" style="display:inline-block;width:auto;padding:12px 24px;text-decoration:none;">+ List Your Business</a>
-          </div>`;
+        const emptyBox = document.createElement('div');
+        emptyBox.className = 'listing-box';
+        emptyBox.style.cssText = 'text-align:center;padding:48px;';
+        emptyBox.innerHTML = `
+          <div style="font-size:2.5rem;margin-bottom:12px;">🏢</div>
+          <h3 style="font-size:1.2rem;font-weight:800;margin-bottom:6px;">Welcome to your Vendor Portal</h3>
+          <p style="color:#717171;font-size:0.9rem;max-width:440px;margin:0 auto 20px;">
+            You have no active listings yet. Submit your registered business today to get verified, receive direct WhatsApp inquiries, and track visitor views.
+          </p>
+          <a href="${escapeHtml(safeAppUrl('/index.html?action=list_business'))}" class="btn-vendor-primary" style="display:inline-block;width:auto;padding:12px 24px;text-decoration:none;">+ List Your Business</a>
+        `;
+        listEl.appendChild(emptyBox);
         return;
       } else if (currentListings.length === 0 && pendingSubmissions.length > 0 && acceptedSubmissions.length === 0) {
         const infoBox = document.createElement('div');
@@ -938,7 +1075,7 @@
           <p style="color:#4B5563; font-size:0.9rem; max-width:480px; margin:0 auto 16px; line-height:1.6;">
             We've received your business submission! Our editorial desk is verifying your CAC credentials. Once approved, you'll receive your activation invoice to go live.
           </p>
-          <a href="/index.html" style="font-size:0.88rem; font-weight:700; color:#111; text-decoration:underline;">← Browse Lagos Updates Directory while waiting</a>
+          <a href="${escapeHtml(safeAppUrl('/index.html'))}" style="font-size:0.88rem; font-weight:700; color:#111; text-decoration:underline;">← Browse Lagos Updates Directory while waiting</a>
         `;
         listEl.appendChild(infoBox);
         return;
@@ -950,31 +1087,37 @@
 
         const isPaused = !l.is_active;
         const pending = l.pending_request;
+        const priceDisplay = l.priceRange || l.price_range || 'Price on request';
+        const featuredUntilDisplay = l.featured_until ? String(l.featured_until).split('T')[0] : 'expiration';
+        const expiresAtDisplay = l.expires_at ? String(l.expires_at).split('T')[0] : 'in 30 days';
+        const boostDaysLeft = Number(l.boost_days_left || 7);
+        const viewsCount = Number(l.views_count || 0).toLocaleString();
+        const listingHref = safeAppUrl('/listing.html?id=' + encodeURIComponent(l.id || ''));
 
         box.innerHTML = `
           ${pending ? `
             <div class="pending-alert">
               <span>⏳</span>
               <div>
-                <strong>Modification Pending Verification:</strong> 
-                Your ${pending.type} request is awaiting review by Lagos Updates editors.
+                <strong>Modification Pending Verification:</strong>
+                Your ${escapeHtml(pending.type)} request is awaiting review by Lagos Updates editors.
               </div>
             </div>` : ''}
 
           <div class="listing-header">
             <div>
-              <div class="listing-title">${l.name}</div>
+              <div class="listing-title">${escapeHtml(l.name)}</div>
               <div class="listing-meta-row">
-                <span>📍 ${l.area}, Lagos</span>
+                <span>📍 ${escapeHtml(l.area)}, Lagos</span>
                 <span>•</span>
-                <span>${l.category}</span>
+                <span>${escapeHtml(l.category)}</span>
                 <span>•</span>
-                <span>${l.price_range || 'Price on request'}</span>
+                <span>${escapeHtml(priceDisplay)}</span>
               </div>
             </div>
             <div>
-              <span class="status-badge active">
-                🟢 Live on Directory
+              <span class="status-badge ${isPaused ? 'paused' : 'active'}">
+                ${isPaused ? '⏸ Paused / Hidden' : '🟢 Live on Directory'}
               </span>
             </div>
           </div>
@@ -988,7 +1131,7 @@
               <div>
                 <div style="font-size:11px; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:0.5px;">Private Vendor Analytics</div>
                 <div style="font-size:17px; font-weight:800; color:#0F172A;">
-                  ${(l.views_count || 0).toLocaleString()} <span style="font-size:13px; font-weight:600; color:#64748B;">total visitors viewed this spot</span>
+                  ${escapeHtml(viewsCount)} <span style="font-size:13px; font-weight:600; color:#64748B;">total visitors viewed this spot</span>
                 </div>
               </div>
             </div>
@@ -1002,29 +1145,29 @@
           <!-- Subscription & Boost Cards -->
           <div class="renewal-card" style="border-left: 4px solid #000;">
             <div class="renewal-info">
-              <strong>📋 Standard Directory Listing (₦30,000 / month)</strong>
-              <span>Subscription status: <b>Active</b> &middot; Renews on ${l.expires_at || 'in 30 days'}</span>
+              <strong>📋 Standard Directory Listing (${escapeHtml(renewalAmtNgn)} / month)</strong>
+              <span>Subscription status: <b>${isPaused ? 'Paused' : 'Active'}</b> &middot; Renews on ${escapeHtml(expiresAtDisplay)}</span>
             </div>
-            <button class="btn-renew" style="background:#000; color:#FFF;" onclick="requestRenewal('${l.id}')">🔄 Renew Monthly (₦30,000)</button>
+            <button type="button" class="btn-renew" style="background:#000; color:#FFF;" data-action="renew-listing" data-listing-id="${escapeHtml(l.id)}">🔄 Renew Monthly (${escapeHtml(renewalAmtNgn)})</button>
           </div>
 
           <div class="renewal-card" style="border-left: 4px solid #FFD400; background: #FFFDF0;">
             <div class="renewal-info">
               <strong style="color: #92400E;">
-                ${l.promoted ? `⭐ Featured Boost Active (${l.boost_days_left || 7} days left)` : '🚀 Boost Visibility to Top of Lagos Feed'}
+                ${l.promoted ? `⭐ Featured Boost Active (${escapeHtml(boostDaysLeft)} days left)` : '🚀 Boost Visibility to Top of Lagos Feed'}
               </strong>
               <span style="color: #78350F;">
-                ${l.promoted ? `Pinned at the top of the feed until ${l.featured_until ? l.featured_until.split('T')[0] : 'expiration'}.` : 'Jiji-style top-of-feed placement: ₦35k (1 wk), ₦60k (2 wks), or ₦100k (1 mo).'}
+                ${l.promoted ? `Pinned at the top of the feed until ${escapeHtml(featuredUntilDisplay)}.` : `Top-of-feed placement: ₦${Number(b1w.amount || 35000).toLocaleString()} (${Number(b1w.days || 7)}d), ₦${Number(b2w.amount || 60000).toLocaleString()} (${Number(b2w.days || 14)}d), or ₦${Number(b1m.amount || 100000).toLocaleString()} (${Number(b1m.days || 30)}d).`}
               </span>
             </div>
-            <button class="btn-renew" onclick="openBoostModal('${l.id}', '${l.name.replace(/'/g, "\\'")}')">⚡ ${l.promoted ? 'Extend Boost' : 'Boost Listing Now'}</button>
+            <button type="button" class="btn-renew" data-action="open-boost" data-listing-id="${escapeHtml(l.id)}">⚡ ${l.promoted ? 'Extend Boost' : 'Boost Listing Now'}</button>
           </div>
 
           <!-- Action Buttons -->
           <div class="action-row">
-            <button class="btn-action" onclick="openEditModal('${l.id}')">✏️ Edit Details</button>
-            <a href="/listing?id=${l.id}" target="_blank" class="btn-action" style="text-decoration:none;color:#000;">👁️ View Live Card</a>
-            <button class="btn-action btn-delete" style="margin-left:auto;" onclick="requestDelete('${l.id}')">🗑️ Delete Listing</button>
+            <button type="button" class="btn-action" data-action="open-edit" data-listing-id="${escapeHtml(l.id)}">✏️ Edit Details</button>
+            <a href="${escapeHtml(listingHref)}" target="_blank" rel="noopener noreferrer" class="btn-action" style="text-decoration:none;color:#000;">👁️ View Live Card</a>
+            <button type="button" class="btn-action btn-delete" style="margin-left:auto;" data-action="delete-listing" data-listing-id="${escapeHtml(l.id)}">🗑️ Delete Listing</button>
           </div>
         `;
         listEl.appendChild(box);
@@ -1033,17 +1176,21 @@
 
     async function requestRenewal(listingId) {
       const l = currentListings.find(x => x.id === listingId);
-      const renewalAmount = 30000;
+      const pricing = await loadPricingConfig();
+      const renewalSpec = (pricing.renewal && pricing.renewal['1_month']) || DEFAULT_PRICING.renewal['1_month'];
+      const renewalAmount = Number(renewalSpec.amount || 30000);
+      const renewalDays = Number(renewalSpec.days || 30);
 
       if (typeof window.trackEvent === 'function') {
         window.trackEvent('vendor_renewal_initiated', { listing_id: listingId, amount: renewalAmount });
       }
 
       if (typeof window.payWithFlutterwave === 'function') {
-        window.payWithFlutterwave({
+        let paymentSucceeded = false;
+        await window.payWithFlutterwave({
           amount: renewalAmount,
           title: 'Lagos Updates Directory',
-          description: `Monthly Listing Renewal (30 Days) for ${l ? l.name : 'Business'}`,
+          description: `Monthly Listing Renewal (${renewalDays} Days) for ${l ? l.name : 'Business'}`,
           paymentType: 'renewal',
           targetId: listingId,
           customer: {
@@ -1055,38 +1202,38 @@
             listing_id: listingId,
             period: '1_month'
           },
-          onSuccess: function (verifyData) {
-            alert(`🎉 Renewal payment of ₦${renewalAmount.toLocaleString()} verified! Your listing "${l ? l.name : ''}" has been successfully renewed.`);
-            loadDashboard();
+          onSuccess: async function (verifyData) {
+            paymentSucceeded = true;
+            alert(`🎉 Renewal payment of ₦${renewalAmount.toLocaleString()} verified! Your listing "${l ? l.name : ''}" has been renewed for ${renewalDays} days.`);
+            await loadDashboard();
           },
-          onClose: async function () {
-            try {
-              await fetch(`/api/vendor/listings/${listingId}/renew`, {
-                method: 'POST',
-                headers: { 
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${activeToken}` 
-                },
-                body: JSON.stringify({ period: '1_month' })
-              });
-              loadDashboard();
-            } catch (_) {}
+          onError: function (err) {
+            alert('Renewal payment issue: ' + ((err && err.message) || 'Please try again or contact support.'));
+          },
+          onClose: function () {
+            if (!paymentSucceeded) {
+              console.info('[Renewal] Checkout closed before payment confirmation.');
+            }
           }
         });
       } else {
-        if (!confirm('Submit a subscription renewal request (₦30,000/mo) to Lagos Updates?')) return;
+        if (!confirm(`Submit a subscription renewal request (₦${renewalAmount.toLocaleString()}/mo) to Lagos Updates?`)) return;
         try {
-          const res = await fetch(`/api/vendor/listings/${listingId}/renew`, {
+          const res = await fetch(safeAppUrl(`/api/vendor/listings/${encodeURIComponent(listingId)}/renew`), {
             method: 'POST',
-            headers: { 
+            headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${activeToken}` 
+              'Authorization': `Bearer ${activeToken}`
             },
             body: JSON.stringify({ period: '1_month' })
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            alert(data.error || 'Failed to submit renewal request.');
+            return;
+          }
           alert(data.message || 'Renewal requested.');
-          loadDashboard();
+          await loadDashboard();
         } catch (e) {
           alert('Failed to submit renewal request.');
         }
@@ -1094,25 +1241,34 @@
     }
 
     async function requestDelete(listingId) {
-      const reason = prompt('Please enter the reason for deletion (e.g. permanently closed):');
-      if (reason === null) return;
+      const rawReason = prompt('Please enter the reason for deletion (e.g. permanently closed):');
+      if (rawReason === null) return;
+      const reason = String(rawReason).trim();
+      if (!reason) {
+        alert('Please enter a non-empty reason for deletion.');
+        return;
+      }
 
       if (typeof window.trackEvent === 'function') {
         window.trackEvent('vendor_delete_requested', { listing_id: listingId, reason });
       }
 
       try {
-        const res = await fetch(`/api/vendor/listings/${listingId}/request-delete`, {
+        const res = await fetch(safeAppUrl(`/api/vendor/listings/${encodeURIComponent(listingId)}/request-delete`), {
           method: 'POST',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${activeToken}` 
+            'Authorization': `Bearer ${activeToken}`
           },
           body: JSON.stringify({ reason })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Failed to request deletion.');
+          return;
+        }
         alert(data.message || 'Deletion request sent for admin verification.');
-        loadDashboard();
+        await loadDashboard();
       } catch (e) {
         alert('Failed to request deletion.');
       }
@@ -1122,9 +1278,9 @@
       const l = currentListings.find(x => x.id === listingId);
       if (!l) return;
       document.getElementById('edit-listing-id').value = l.id;
-      document.getElementById('edit-name').value = l.name;
-      document.getElementById('edit-area').value = l.area;
-      document.getElementById('edit-price').value = l.price_range || '';
+      document.getElementById('edit-name').value = l.name || '';
+      document.getElementById('edit-area').value = l.area || '';
+      document.getElementById('edit-price').value = l.priceRange || l.price_range || '';
       document.getElementById('edit-phone').value = l.phone || '';
       document.getElementById('edit-whatsapp').value = l.whatsapp || '';
       document.getElementById('edit-instagram').value = l.instagram || '';
@@ -1154,24 +1310,29 @@
       }
 
       try {
-        const res = await fetch(`/api/vendor/listings/${listingId}/request-edit`, {
+        const res = await fetch(safeAppUrl(`/api/vendor/listings/${encodeURIComponent(listingId)}/request-edit`), {
           method: 'POST',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${activeToken}` 
+            'Authorization': `Bearer ${activeToken}`
           },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Error submitting changes.');
+          return;
+        }
         closeEditModal();
         alert(data.message || 'Edits submitted for Lagos Updates verification.');
-        loadDashboard();
+        await loadDashboard();
       } catch (err) {
         alert('Error submitting changes.');
       }
     }
 
-    function openBoostModal(listingId, name) {
+    async function openBoostModal(listingId) {
+      await loadPricingConfig();
       document.getElementById('boost-listing-id').value = listingId;
       document.getElementById('boost-modal-wrap').style.display = 'flex';
     }
@@ -1183,18 +1344,14 @@
     async function submitBoostRequest(e) {
       e.preventDefault();
       const listingId = document.getElementById('boost-listing-id').value;
-      const duration = document.querySelector('input[name="boost_duration"]:checked').value;
+      const checked = document.querySelector('input[name="boost_duration"]:checked');
+      const duration = checked ? checked.value : '1_month';
       const l = currentListings.find(x => x.id === listingId);
-
-      let boostAmount = 35000;
-      let boostLabel = '1-Week Boost (7 Days)';
-      if (duration === '2_weeks') {
-        boostAmount = 60000;
-        boostLabel = '2-Week Boost (14 Days)';
-      } else if (duration === '1_month') {
-        boostAmount = 100000;
-        boostLabel = '1-Month Featured (30 Days)';
-      }
+      const pricing = await loadPricingConfig();
+      const boostSpec = (pricing.boosts && pricing.boosts[duration]) || DEFAULT_PRICING.boosts[duration] || DEFAULT_PRICING.boosts['1_month'];
+      const boostAmount = Number(boostSpec.amount || 35000);
+      const boostDays = Number(boostSpec.days || 7);
+      const boostLabel = boostSpec.label || `${boostDays}-Day Featured Boost`;
 
       if (typeof window.trackEvent === 'function') {
         window.trackEvent('vendor_boost_requested', { listing_id: listingId, duration, amount: boostAmount });
@@ -1202,11 +1359,12 @@
 
       // Instant Flutterwave Checkout & Automated Boost Activation
       if (typeof window.payWithFlutterwave === 'function') {
+        let paymentSucceeded = false;
         closeBoostModal();
-        window.payWithFlutterwave({
+        await window.payWithFlutterwave({
           amount: boostAmount,
           title: 'Lagos Updates Directory',
-          description: `${boostLabel} for ${l ? l.name : 'Business'}`,
+          description: `${boostLabel} (${boostDays} Days) for ${l ? l.name : 'Business'}`,
           paymentType: 'boost',
           targetId: listingId,
           customer: {
@@ -1216,57 +1374,59 @@
           },
           metadata: {
             duration: duration,
+            days: boostDays,
             listing_id: listingId
           },
-          onSuccess: function (verifyData) {
-            alert(`🎉 Payment of ₦${boostAmount.toLocaleString()} verified! Your listing "${l ? l.name : ''}" has been actively boosted to the top of Lagos Updates Directory!`);
-            loadDashboard();
+          onSuccess: async function (verifyData) {
+            paymentSucceeded = true;
+            alert(`🎉 Payment of ₦${boostAmount.toLocaleString()} verified! Your listing "${l ? l.name : ''}" has been actively boosted for ${boostDays} days!`);
+            await loadDashboard();
           },
-          onClose: async function () {
-            try {
-              await fetch(`/api/vendor/listings/${listingId}/boost`, {
-                method: 'POST',
-                headers: { 
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${activeToken}` 
-                },
-                body: JSON.stringify({ duration })
-              });
-              loadDashboard();
-            } catch (_) {}
+          onError: function (err) {
+            alert('Boost payment issue: ' + ((err && err.message) || 'Please try again or contact support.'));
+          },
+          onClose: function () {
+            if (!paymentSucceeded) {
+              console.info('[Boost] Checkout closed before payment confirmation.');
+            }
           }
         });
       } else {
+        if (!confirm(`Submit a ${boostLabel} request (₦${boostAmount.toLocaleString()}) to Lagos Updates?`)) return;
         try {
-          const res = await fetch(`/api/vendor/listings/${listingId}/boost`, {
+          const res = await fetch(safeAppUrl(`/api/vendor/listings/${encodeURIComponent(listingId)}/boost`), {
             method: 'POST',
-            headers: { 
+            headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${activeToken}` 
+              'Authorization': `Bearer ${activeToken}`
             },
             body: JSON.stringify({ duration })
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            alert(data.error || 'Failed to submit boost request.');
+            return;
+          }
           closeBoostModal();
           alert(data.message || 'Boost requested successfully!');
-          loadDashboard();
+          await loadDashboard();
         } catch (err) {
           alert('Failed to submit boost request.');
         }
       }
     }
 
-    function triggerSubmissionPayment(subId) {
+    async function triggerSubmissionPayment(subId) {
       const sub = currentSubmissions.find(s => s.id === subId);
       if (!sub) return;
-      const isFeatured = sub.plan_tier === 'featured' || sub.plan_tier === 'featured_1w';
-      const amount = isFeatured ? 60000 : 30000;
+      const pricing = await loadPricingConfig();
+      const planInfo = resolvePlanInfo(sub, pricing);
 
       if (typeof window.payWithFlutterwave === 'function') {
-        window.payWithFlutterwave({
-          amount: amount,
+        await window.payWithFlutterwave({
+          amount: planInfo.amount,
           title: 'Lagos Updates Directory',
-          description: `${isFeatured ? 'Featured Listing' : 'Verified Business Listing'} Activation: ${sub.business_name}`,
+          description: `${planInfo.label} Activation: ${sub.business_name}`,
           paymentType: 'submission',
           targetId: sub.id,
           customer: {
@@ -1277,14 +1437,14 @@
           metadata: {
             submission_id: sub.id,
             business_name: sub.business_name,
-            plan_tier: sub.plan_tier
+            plan_tier: planInfo.tier
           },
-          onSuccess: async function(res) {
+          onSuccess: async function (res) {
             alert(`🎉 Payment confirmed! ${sub.business_name} is now LIVE on Lagos Updates.`);
             await loadDashboard();
           },
-          onError: function(err) {
-            alert('Payment verification issue: ' + (err.message || 'Please contact support.'));
+          onError: function (err) {
+            alert('Payment verification issue: ' + ((err && err.message) || 'Please contact support.'));
           }
         });
       } else {
@@ -1292,15 +1452,15 @@
       }
     }
 
-    function triggerPublicSubmissionPayment(sub) {
-      const isFeatured = sub.plan_tier === 'featured' || sub.plan_tier === 'featured_1w';
-      const amount = isFeatured ? 60000 : 30000;
+    async function triggerPublicSubmissionPayment(sub) {
+      const pricing = await loadPricingConfig();
+      const planInfo = resolvePlanInfo(sub, pricing);
 
       if (typeof window.payWithFlutterwave === 'function') {
-        window.payWithFlutterwave({
-          amount: amount,
+        await window.payWithFlutterwave({
+          amount: planInfo.amount,
           title: 'Lagos Updates Directory',
-          description: `${isFeatured ? 'Featured Listing' : 'Verified Business Listing'} Activation: ${sub.business_name}`,
+          description: `${planInfo.label} Activation: ${sub.business_name}`,
           paymentType: 'submission',
           targetId: sub.id,
           customer: {
@@ -1311,14 +1471,14 @@
           metadata: {
             submission_id: sub.id,
             business_name: sub.business_name,
-            plan_tier: sub.plan_tier
+            plan_tier: planInfo.tier
           },
-          onSuccess: function(res) {
+          onSuccess: function (res) {
             alert(`🎉 Payment confirmed! ${sub.business_name} is now published LIVE on Lagos Updates. You may log in to manage your listing.`);
-            window.location.href = '/vendor.html';
+            window.location.href = safeAppUrl('/vendor.html');
           },
-          onError: function(err) {
-            alert('Payment issue: ' + (err.message || 'Please contact support.'));
+          onError: function (err) {
+            alert('Payment issue: ' + ((err && err.message) || 'Please contact support.'));
           }
         });
       } else {
@@ -1335,19 +1495,19 @@
         if (currentSubmissions && currentSubmissions.length > 0) {
           const existing = currentSubmissions.find(s => s.id === subId);
           if (existing && existing.status === 'accepted' && existing.payment_status !== 'paid') {
-            triggerSubmissionPayment(subId);
+            await triggerSubmissionPayment(subId);
             return;
           }
         }
 
         try {
-          const res = await fetch(`/api/submissions/${subId}/public`);
+          const res = await fetch(safeAppUrl(`/api/submissions/${encodeURIComponent(subId)}/public`));
           if (res.ok) {
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
             if (data.submission) {
               const sub = data.submission;
               if (sub.status === 'accepted' && sub.payment_status !== 'paid') {
-                triggerPublicSubmissionPayment(sub);
+                await triggerPublicSubmissionPayment(sub);
               } else if (sub.payment_status === 'paid' || sub.status === 'approved') {
                 alert(`The listing for "${sub.business_name}" is already activated and published live!`);
               } else {
@@ -1361,12 +1521,98 @@
       }
     }
 
-    // Auto-load if token exists
-    if (activeToken) {
-      loadDashboard().then(() => checkUrlPaymentIntent());
-    } else {
-      checkUrlPaymentIntent();
-    }
+    document.addEventListener('DOMContentLoaded', () => {
+      const logoutBtn = document.getElementById('btn-vendor-logout');
+      if (logoutBtn) logoutBtn.addEventListener('click', vendorLogout);
+
+      const googleBtn = document.getElementById('btn-google-signin');
+      if (googleBtn) {
+        googleBtn.addEventListener('click', () => {
+          if (window.LagosAuth && typeof window.LagosAuth.signInWithGoogle === 'function') {
+            window.LagosAuth.signInWithGoogle();
+          }
+        });
+      }
+
+      document.querySelectorAll('.auth-tab[data-auth-tab]').forEach(tabEl => {
+        tabEl.addEventListener('click', () => switchAuthTab(tabEl.dataset.authTab));
+        tabEl.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            switchAuthTab(tabEl.dataset.authTab);
+          }
+        });
+      });
+
+      const loginForm = document.getElementById('form-login');
+      if (loginForm) loginForm.addEventListener('submit', handleLogin);
+
+      const regForm = document.getElementById('form-register');
+      if (regForm) regForm.addEventListener('submit', handleRegister);
+
+      const editForm = document.getElementById('form-edit-listing');
+      if (editForm) editForm.addEventListener('submit', submitEditRequest);
+      const editClose = document.getElementById('edit-modal-close');
+      if (editClose) editClose.addEventListener('click', closeEditModal);
+      const editCancel = document.getElementById('edit-modal-cancel');
+      if (editCancel) editCancel.addEventListener('click', closeEditModal);
+
+      const boostForm = document.getElementById('form-boost-listing');
+      if (boostForm) boostForm.addEventListener('submit', submitBoostRequest);
+      const boostClose = document.getElementById('boost-modal-close');
+      if (boostClose) boostClose.addEventListener('click', closeBoostModal);
+      const boostCancel = document.getElementById('boost-modal-cancel');
+      if (boostCancel) boostCancel.addEventListener('click', closeBoostModal);
+
+      const editWrap = document.getElementById('edit-modal-wrap');
+      if (editWrap) {
+        editWrap.addEventListener('click', e => {
+          if (e.target === editWrap) closeEditModal();
+        });
+      }
+      const boostWrap = document.getElementById('boost-modal-wrap');
+      if (boostWrap) {
+        boostWrap.addEventListener('click', e => {
+          if (e.target === boostWrap) closeBoostModal();
+        });
+      }
+
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          closeEditModal();
+          closeBoostModal();
+        }
+      });
+
+      const listEl = document.getElementById('listings-list');
+      if (listEl) {
+        listEl.addEventListener('click', e => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const action = btn.dataset.action;
+          const listingId = btn.dataset.listingId || '';
+          const subId = btn.dataset.subId || '';
+          if (action === 'pay-submission' && subId) {
+            triggerSubmissionPayment(subId);
+          } else if (action === 'renew-listing' && listingId) {
+            requestRenewal(listingId);
+          } else if (action === 'open-boost' && listingId) {
+            openBoostModal(listingId);
+          } else if (action === 'open-edit' && listingId) {
+            openEditModal(listingId);
+          } else if (action === 'delete-listing' && listingId) {
+            requestDelete(listingId);
+          }
+        });
+      }
+
+      loadPricingConfig();
+      if (activeToken) {
+        loadDashboard().then(() => checkUrlPaymentIntent());
+      } else {
+        checkUrlPaymentIntent();
+      }
+    });
 
     // Real-time auth listener for OAuth callback completion
     if (window.LagosAuth && typeof window.LagosAuth.onAuthStateChanged === 'function') {

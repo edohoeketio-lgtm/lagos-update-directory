@@ -3,10 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="app-base" content="">
   <title>Browse Directory — Lagos Updates</title>
   <meta name="description" content="Browse all verified hotels, apartments, restaurants, lounges, services, and airport pickups in Lagos State.">
-  <meta name="theme-color" content="#FFD400">
+  <meta name="theme-color" content="#FFFFFF">
   <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="canonical" href="https://lagosupdates.com/directory/directory.html">
+  <meta property="og:title" content="Browse Directory — Lagos Updates">
+  <meta property="og:description" content="Browse all verified hotels, apartments, restaurants, lounges, services, and airport pickups in Lagos State.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lagosupdates.com/directory/directory.html">
+  <meta property="og:image" content="https://lagosupdates.com/directory/img/logo.png">
   <link rel="stylesheet" href="css/styles.css">
   <style>
     /* Mobile-first enhancements to guarantee iOS zoom prevention and touch targets */
@@ -26,14 +33,14 @@
       .nav-action-link {
         font-size: 13px;
         padding: 6px 10px;
-        min-height: 40px;
+        min-height: 44px;
         display: inline-flex;
         align-items: center;
       }
       .nav-cta-btn {
         padding: 8px 12px;
         font-size: 13px;
-        min-height: 40px;
+        min-height: 44px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -57,7 +64,7 @@
       }
       .filter-tab {
         white-space: nowrap;
-        min-height: 40px;
+        min-height: 44px;
         padding: 8px 16px;
         font-size: 13px;
       }
@@ -112,15 +119,15 @@
 
       <!-- CATEGORY FILTER TABS -->
       <div class="filter-tabs" role="tablist" aria-label="Filter by category">
-        <button class="filter-tab active" data-category="all" role="tab" aria-selected="true" aria-label="Category: All">All</button>
-        <button class="filter-tab" data-category="hotel" role="tab" aria-selected="false" aria-label="Category: Hotels">🏨 Hotels</button>
-        <button class="filter-tab" data-category="apartment" role="tab" aria-selected="false" aria-label="Category: Apartments">🏢 Apartments</button>
-        <button class="filter-tab" data-category="restaurant" role="tab" aria-selected="false" aria-label="Category: Restaurants">🍽️ Restaurants</button>
-        <button class="filter-tab" data-category="lounge" role="tab" aria-selected="false" aria-label="Category: Lounges">🥂 Lounges</button>
-        <button class="filter-tab" data-category="private-chef" role="tab" aria-selected="false" aria-label="Category: Private Chefs">🧑‍🍳 Private Chefs</button>
-        <button class="filter-tab" data-category="personal-security" role="tab" aria-selected="false" aria-label="Category: Personal Security">🛡️ Personal Security</button>
-        <button class="filter-tab" data-category="service" role="tab" aria-selected="false" aria-label="Category: Professional Services">🔧 Services</button>
-        <button class="filter-tab" data-category="airport-pickup" role="tab" aria-selected="false" aria-label="Category: Airport Pickups">✈️ Airport Pickups</button>
+        <button type="button" class="filter-tab active" data-category="all" role="tab" aria-selected="true" aria-label="Category: All">All</button>
+        <button type="button" class="filter-tab" data-category="hotel" role="tab" aria-selected="false" aria-label="Category: Hotels">🏨 Hotels</button>
+        <button type="button" class="filter-tab" data-category="apartment" role="tab" aria-selected="false" aria-label="Category: Apartments">🏢 Apartments</button>
+        <button type="button" class="filter-tab" data-category="restaurant" role="tab" aria-selected="false" aria-label="Category: Restaurants">🍽️ Restaurants</button>
+        <button type="button" class="filter-tab" data-category="lounge" role="tab" aria-selected="false" aria-label="Category: Lounges">🥂 Lounges</button>
+        <button type="button" class="filter-tab" data-category="private-chef" role="tab" aria-selected="false" aria-label="Category: Private Chefs">🧑‍🍳 Private Chefs</button>
+        <button type="button" class="filter-tab" data-category="personal-security" role="tab" aria-selected="false" aria-label="Category: Personal Security">🛡️ Personal Security</button>
+        <button type="button" class="filter-tab" data-category="service" role="tab" aria-selected="false" aria-label="Category: Professional Services">🔧 Services</button>
+        <button type="button" class="filter-tab" data-category="airport-pickup" role="tab" aria-selected="false" aria-label="Category: Airport Pickups">✈️ Airport Pickups</button>
       </div>
 
       <!-- RESULTS META -->
@@ -151,6 +158,11 @@
           <a href="directory.html?category=lounge">Lounges</a>
           <a href="directory.html?category=service">Services</a>
           <a href="directory.html?category=airport-pickup">Airport Pickups</a>
+        </div>
+        <div class="footer-nav">
+          <h4>For Businesses</h4>
+          <a href="vendor.html">Vendor Portal</a>
+          <a href="index.html#list-business">List Your Business</a>
         </div>
       </div>
       <div class="footer-disclaimer" style="padding: 16px 0; border-top: 1px solid var(--border-hairline); margin-top: 24px; font-size: 12px; color: var(--text-muted); line-height: 1.6;">

@@ -4,16 +4,31 @@ Database persistence and query tests (Uncle Bob Gauntlet).
 import unittest
 import os
 import tempfile
-import sqlite3
-from server.db import get_connection, init_db, query_listings, insert_submission, get_recent_submission
+from unittest.mock import patch
+import server.db as db_mod
+from server.db import init_db, query_listings, insert_submission, get_recent_submission
 from server import config
 
 class TestDatabase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        # Initialize DB
+        cls._tmp_dir = tempfile.TemporaryDirectory()
+        cls.temp_db_path = os.path.join(cls._tmp_dir.name, "test_db.db")
+        cls._db_patch = patch.object(db_mod, "DB_PATH", cls.temp_db_path)
+        cls._cfg_patch = patch.object(config, "DB_PATH", cls.temp_db_path)
+        cls._supa_patch = patch.object(db_mod, "is_supabase_enabled", return_value=False)
+        cls._db_patch.start()
+        cls._cfg_patch.start()
+        cls._supa_patch.start()
         init_db()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._supa_patch.stop()
+        cls._cfg_patch.stop()
+        cls._db_patch.stop()
+        cls._tmp_dir.cleanup()
 
     def test_database_has_seeded_listings(self):
         listings = query_listings()

@@ -1,7 +1,7 @@
 import json
 import os
 
-base_dir = r"C:\Users\sk\Documents\lagos-update-directory"
+base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 listings_path = os.path.join(base_dir, "data", "listings.json")
 out_path = os.path.join(base_dir, "data", "supabase_schema.sql")
 
@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS public.submissions (
     photos TEXT DEFAULT '[]',
     plan_tier TEXT DEFAULT 'verified',
     payment_status TEXT DEFAULT 'unpaid',
+    payment_tx_ref TEXT DEFAULT '',
+    payment_amount REAL DEFAULT 0.0,
     contact_name TEXT NOT NULL,
     contact_email TEXT NOT NULL,
     status TEXT DEFAULT 'pending',
@@ -71,6 +73,8 @@ CREATE TABLE IF NOT EXISTS public.listing_requests (
     payload TEXT DEFAULT '{}',
     status TEXT DEFAULT 'pending',
     admin_notes TEXT,
+    payment_status TEXT DEFAULT 'unpaid',
+    payment_tx_ref TEXT DEFAULT '',
     created_at TIMESTAMPTZ DEFAULT NOW(),
     resolved_at TIMESTAMPTZ
 );
@@ -150,37 +154,89 @@ CREATE TABLE IF NOT EXISTS public.payments (
     verified_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Row Level Security
+-- Idempotent schema migration columns for existing Supabase databases
+ALTER TABLE public.submissions ADD COLUMN IF NOT EXISTS payment_tx_ref TEXT DEFAULT '';
+ALTER TABLE public.submissions ADD COLUMN IF NOT EXISTS payment_amount REAL DEFAULT 0.0;
+ALTER TABLE public.listing_requests ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'unpaid';
+ALTER TABLE public.listing_requests ADD COLUMN IF NOT EXISTS payment_tx_ref TEXT DEFAULT '';
+
+-- Row Level Security (Enabled on ALL 10 tables)
 ALTER TABLE public.listings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.submissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.listing_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vendor_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vendors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.review_subscribers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 
-DO $$ 
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'listings' AND policyname = 'Allow public read on listings') THEN
-        CREATE POLICY "Allow public read on listings" ON public.listings FOR SELECT USING (true);
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'reviews' AND policyname = 'Allow public read on approved reviews') THEN
-        CREATE POLICY "Allow public read on approved reviews" ON public.reviews FOR SELECT USING (status = 'approved');
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'listings' AND policyname = 'Service role full access on listings') THEN
-        CREATE POLICY "Service role full access on listings" ON public.listings USING (true) WITH CHECK (true);
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'reviews' AND policyname = 'Service role full access on reviews') THEN
-        CREATE POLICY "Service role full access on reviews" ON public.reviews USING (true) WITH CHECK (true);
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'submissions' AND policyname = 'Service role full access on submissions') THEN
-        CREATE POLICY "Service role full access on submissions" ON public.submissions USING (true) WITH CHECK (true);
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'users' AND policyname = 'Service role full access on users') THEN
-        CREATE POLICY "Service role full access on users" ON public.users USING (true) WITH CHECK (true);
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'vendor_profiles' AND policyname = 'Service role full access on vendor_profiles') THEN
-        CREATE POLICY "Service role full access on vendor_profiles" ON public.vendor_profiles USING (true) WITH CHECK (true);
-    END IF;
-END $$;
+-- Drop legacy/open policies idempotently before recreating scoped policies
+DROP POLICY IF EXISTS "Allow public read on listings" ON public.listings;
+DROP POLICY IF EXISTS "Allow public read on active listings" ON public.listings;
+DROP POLICY IF EXISTS "Allow public read on approved reviews" ON public.reviews;
+
+DROP POLICY IF EXISTS "Service role full access on listings" ON public.listings;
+DROP POLICY IF EXISTS "Service role full access on submissions" ON public.submissions;
+DROP POLICY IF EXISTS "Service role full access on listing_requests" ON public.listing_requests;
+DROP POLICY IF EXISTS "Service role full access on users" ON public.users;
+DROP POLICY IF EXISTS "Service role full access on vendor_profiles" ON public.vendor_profiles;
+DROP POLICY IF EXISTS "Service role full access on vendors" ON public.vendors;
+DROP POLICY IF EXISTS "Service role full access on sessions" ON public.sessions;
+DROP POLICY IF EXISTS "Service role full access on review_subscribers" ON public.review_subscribers;
+DROP POLICY IF EXISTS "Service role full access on reviews" ON public.reviews;
+DROP POLICY IF EXISTS "Service role full access on payments" ON public.payments;
+
+-- Public SELECT-only policies (anon + authenticated) for public catalog & approved reviews
+CREATE POLICY "Allow public read on active listings"
+    ON public.listings FOR SELECT TO anon, authenticated
+    USING (is_active = 1);
+
+CREATE POLICY "Allow public read on approved reviews"
+    ON public.reviews FOR SELECT TO anon, authenticated
+    USING (status = 'approved');
+
+-- Service-role-only full access policies on all 10 tables
+CREATE POLICY "Service role full access on listings"
+    ON public.listings FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on submissions"
+    ON public.submissions FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on listing_requests"
+    ON public.listing_requests FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on users"
+    ON public.users FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on vendor_profiles"
+    ON public.vendor_profiles FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on vendors"
+    ON public.vendors FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on sessions"
+    ON public.sessions FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on review_subscribers"
+    ON public.review_subscribers FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on reviews"
+    ON public.reviews FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
+
+CREATE POLICY "Service role full access on payments"
+    ON public.payments FOR ALL TO service_role
+    USING (true) WITH CHECK (true);
 
 -- Seed Initial Listings
 """)

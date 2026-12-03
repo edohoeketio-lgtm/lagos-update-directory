@@ -7,9 +7,15 @@ __pycache__/
 data/*.db
 data/*.db-shm
 data/*.db-wal
+*.sqlite
+*.sqlite3
 data/email_log.txt
 data/uploads/*
 !data/uploads/.gitkeep
+
+# Test & coverage caches
+.pytest_cache/
+.coverage
 
 # OS / Editor files
 .DS_Store
@@ -19,5 +25,9 @@ Thumbs.db
 *.swp
 *.swo
 
-# Environment variables
+# Environment variables & secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key

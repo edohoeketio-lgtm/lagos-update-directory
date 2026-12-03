@@ -3,14 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="app-base" content="">
   <title>Lagos Updates Directory — Find Verified Hotels, Services & Stays in Lagos</title>
   <meta name="description" content="Browse verified hotels, serviced apartments, restaurants, private chefs, personal security and airport pickups across Lagos State. Curated by Lagos Updates.">
   <meta name="theme-color" content="#FFFFFF">
   <link rel="icon" type="image/png" href="img/logo.png">
-  <link rel="canonical" href="https://directory.lagosupdates.com">
+  <link rel="canonical" href="https://lagosupdates.com/directory/">
   <meta property="og:title" content="Lagos Updates Directory">
   <meta property="og:description" content="Verified hotels, apartments, chefs, security and services in Lagos State.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lagosupdates.com/directory/">
+  <meta property="og:image" content="https://lagosupdates.com/directory/img/logo.png">
   <link rel="stylesheet" href="css/styles.css">
   <style>
     /* Mobile-first enhancements to guarantee iOS zoom prevention and touch targets */
@@ -35,14 +38,14 @@
       .nav-action-link {
         font-size: 13px;
         padding: 6px 10px;
-        min-height: 40px;
+        min-height: 44px;
         display: inline-flex;
         align-items: center;
       }
       .nav-cta-btn {
         padding: 8px 14px;
         font-size: 13px;
-        min-height: 40px;
+        min-height: 44px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -62,7 +65,7 @@
       }
       .filter-chip {
         white-space: nowrap;
-        min-height: 40px;
+        min-height: 44px;
         padding: 8px 14px;
         font-size: 14px;
       }
@@ -113,7 +116,7 @@
           <option value="Yaba">Yaba</option>
           <option value="Epe">Epe / Ibeju Lekki</option>
         </select>
-        <button class="capsule-search-btn" aria-label="Submit search">🔍</button>
+        <button type="button" class="capsule-search-btn" aria-label="Submit search">🔍</button>
       </div>
 
       <!-- RIGHT ACTIONS -->
@@ -268,8 +271,10 @@
 
         <div class="footer-col">
           <h4>Directory Support</h4>
-          <a href="https://wa.me/2348000000000?text=I%20want%20to%20get%20verified" target="_blank" rel="noopener">Get Verified</a>
-          <a href="https://wa.me/2348000000000?text=I%20want%20to%20advertise%20as%20featured" target="_blank" rel="noopener">Promote a Listing</a>
+          <a href="#list-business">Get Verified</a>
+          <a href="vendor.html">Promote a Listing</a>
+          <a href="vendor.html">Vendor Portal</a>
+          <a href="mailto:vendors@lagosupdates.com">Editorial Support</a>
           <a href="https://lagosupdates.com" target="_blank" rel="noopener">Lagos Updates Main Page</a>
         </div>
 
@@ -287,12 +292,12 @@
   </footer>
 
   <!-- AIRBNB-STYLE QUESTIONNAIRE MODAL -->
-  <div class="modal-backdrop" id="business-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-step-title">
+  <div class="modal-backdrop" id="business-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="business-modal-title">
     <div class="modal-card">
       
       <!-- HEADER -->
       <div class="modal-header">
-        <div class="modal-title">List Your Business</div>
+        <div class="modal-title" id="business-modal-title">List Your Business</div>
         <button type="button" class="modal-close-btn" id="btn-close-modal" aria-label="Close dialog">✕</button>
       </div>
 
@@ -332,12 +337,20 @@
 
           <div id="auth-gate-register">
             <div class="form-group">
-              <label class="form-label" for="auth-business-name">Your Full Name <span class="req">*</span></label>
-              <input type="text" id="auth-business-name" class="form-input" placeholder="e.g. Babatunde Alabi" required>
+              <label class="form-label" for="auth-business-name">Business / Brand Name <span class="req">*</span></label>
+              <input type="text" id="auth-business-name" class="form-input" placeholder="e.g. The Wheatbaker Hotel Ltd" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="auth-rc-number">CAC Registration Number (RC / BN Number) <span class="req">*</span></label>
+              <input type="text" id="auth-rc-number" class="form-input" placeholder="e.g. RC 1849201 or BN 3829104" required>
             </div>
             <div class="form-group">
               <label class="form-label" for="auth-email">Email Address <span class="req">*</span></label>
               <input type="email" id="auth-email" class="form-input" placeholder="name@company.com" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="auth-whatsapp">Official WhatsApp Number <span class="req">*</span></label>
+              <input type="tel" id="auth-whatsapp" class="form-input" placeholder="e.g. 0803 123 4567" required>
             </div>
             <div class="form-group">
               <label class="form-label" for="auth-password">Create Password <span class="req">*</span></label>
@@ -381,7 +394,6 @@
           <div class="form-group">
             <label class="form-label" for="profile-cac-number">CAC Registration Number (RC / BN Number) <span class="req">*</span></label>
             <input type="text" id="profile-cac-number" class="form-input" placeholder="e.g. RC 1849201 or BN 3829104" required>
-            <input type="hidden" id="auth-rc-number" value="">
             <div class="form-help">Mandatory. Lagos Updates partners exclusively with registered Nigerian companies to guarantee visitor trust.</div>
           </div>
           <div class="form-group">
@@ -396,7 +408,7 @@
         <!-- STEP 1: BUSINESS BASICS -->
         <div class="modal-body modal-step" id="modal-step-1">
           <div id="modal-vendor-session-chip" style="display:none; background:#F3F4F6; border:1px solid #E5E7EB; border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:13px; color:#374151; justify-content:space-between; align-items:center;">
-            <span>👤 Logged in as: <strong id="modal-vendor-email-badge">vendor@example.com</strong></span>
+            <span>👤 Logged in as: <strong id="modal-vendor-email-badge"></strong></span>
             <a href="#" id="link-modal-switch-account" style="color:#000; font-weight:700; font-size:12px; text-decoration:underline;">Switch Account</a>
           </div>
 
@@ -530,24 +542,30 @@
 
           <div class="form-group">
             <label class="form-label">Desired Placement Tier (Billed upon Acceptance)</label>
-            <div class="plan-selection-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
+            <div class="plan-selection-grid" role="radiogroup" aria-label="Placement Tier">
               
-              <div class="plan-card active" data-plan="verified" id="card-plan-verified">
+              <div class="plan-card active" data-plan="verified" id="card-plan-verified" role="radio" tabindex="0" aria-checked="true">
                 <span class="plan-card-tag verified">Standard Verified</span>
-                <div class="plan-card-name" style="font-size:1.15rem;font-weight:800;margin:6px 0 2px;">₦30,000 <span style="font-size:0.78rem;font-weight:normal;color:#717171;">one-time</span></div>
-                <div class="plan-card-desc">Editorial vetting by Lagos Updates team, verified badge, listed in category directory with direct WhatsApp leads.</div>
+                <div class="plan-card-name" style="font-size:1.15rem;font-weight:800;margin:6px 0 2px;"><span class="plan-card-price">₦30,000</span> <span class="plan-card-period" style="font-size:0.78rem;font-weight:normal;color:#717171;">/ 30 days</span></div>
+                <div class="plan-card-desc">30-day active verified listing with editorial vetting, verified badge, and direct WhatsApp leads.</div>
               </div>
 
-              <div class="plan-card" data-plan="featured_1w" id="card-plan-boost1w">
-                <span class="plan-card-tag featured" style="background:#FFFBEB;color:#B45309;">🚀 1-Week Boost</span>
-                <div class="plan-card-name" style="font-size:1.15rem;font-weight:800;margin:6px 0 2px;">₦35,000 <span style="font-size:0.78rem;font-weight:normal;color:#717171;">/ 7 days</span></div>
-                <div class="plan-card-desc">7 Days pinned to top of feed for instant crowd surge and weekend booking rush.</div>
+              <div class="plan-card" data-plan="featured_1w" id="card-plan-boost1w" role="radio" tabindex="0" aria-checked="false">
+                <span class="plan-card-tag featured" style="background:#FFFBEB;color:#B45309;">🚀 1-Week Featured</span>
+                <div class="plan-card-name" style="font-size:1.15rem;font-weight:800;margin:6px 0 2px;"><span class="plan-card-price">₦35,000</span> <span class="plan-card-period" style="font-size:0.78rem;font-weight:normal;color:#717171;">/ 7 days featured</span></div>
+                <div class="plan-card-desc">30-day active verified listing + 7 days pinned to top of feed for instant weekend booking surge.</div>
               </div>
 
-              <div class="plan-card" data-plan="featured" id="card-plan-featured">
+              <div class="plan-card" data-plan="featured_2w" id="card-plan-boost2w" role="radio" tabindex="0" aria-checked="false">
+                <span class="plan-card-tag featured" style="background:#FFFBEB;color:#B45309;">⚡ 2-Week Featured</span>
+                <div class="plan-card-name" style="font-size:1.15rem;font-weight:800;margin:6px 0 2px;"><span class="plan-card-price">₦60,000</span> <span class="plan-card-period" style="font-size:0.78rem;font-weight:normal;color:#717171;">/ 14 days featured</span></div>
+                <div class="plan-card-desc">30-day active verified listing + 14 days pinned top-row placement and gold featured badge.</div>
+              </div>
+
+              <div class="plan-card" data-plan="featured" id="card-plan-featured" role="radio" tabindex="0" aria-checked="false">
                 <span class="plan-card-tag featured">👑 1-Month Featured</span>
-                <div class="plan-card-name" style="font-size:1.15rem;font-weight:800;margin:6px 0 2px;">₦100,000 <span style="font-size:0.78rem;font-weight:normal;color:#717171;">/ 30 days</span></div>
-                <div class="plan-card-desc">Full 30-day top-row priority placement + gold star badge + maximum visibility across Lagos.</div>
+                <div class="plan-card-name" style="font-size:1.15rem;font-weight:800;margin:6px 0 2px;"><span class="plan-card-price">₦100,000</span> <span class="plan-card-period" style="font-size:0.78rem;font-weight:normal;color:#717171;">/ 30 days featured</span></div>
+                <div class="plan-card-desc">Full 30-day active &amp; top-row priority placement + gold star badge + maximum visibility across Lagos.</div>
               </div>
 
             </div>
@@ -562,7 +580,7 @@
             <p style="font-size:14px; line-height:1.6; color:#4B5563; max-width:440px; margin:0 auto 12px;">Thank you for submitting your business to Lagos Updates! Our editorial team will review your CAC registration and business details. Once accepted, you'll receive an official approval email with a secure payment link to activate your listing and publish it live.</p>
             <div class="modal-success-ref" style="margin:12px 0;">Ref: <span id="success-ref-id">LU-XXXX</span></div>
             <div id="success-payment-status" style="margin: 10px 0 16px; font-weight: 700; font-size: 14px;"><span style="color:#166534; background:#DCFCE7; padding:6px 14px; border-radius:9999px; border:1px solid #86EFAC;">✓ Editorial Review Pending &bull; Pay Only After Approval</span></div>
-            <p style="font-size:13px; color:#9CA3AF; margin: 0 0 16px;">Redirecting you to home in <strong id="success-redirect-countdown">5</strong>s…</p>
+            <p style="font-size:13px; color:#9CA3AF; margin: 0 0 16px;">Redirecting you to your Vendor Dashboard in <strong id="success-redirect-countdown">5</strong>s…</p>
             <div style="margin-top:20px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
               <a href="vendor.html" class="btn-modal-submit" style="display:inline-flex; align-items:center; justify-content:center; text-decoration:none; padding:12px 24px; font-size:14px;">Open Vendor Dashboard &rarr;</a>
               <button type="button" class="btn-modal-back" id="btn-success-done" style="padding:12px 20px; font-size:14px; border:1px solid #D1D5DB; background:#fff; border-radius:10px; cursor:pointer;">Close</button>

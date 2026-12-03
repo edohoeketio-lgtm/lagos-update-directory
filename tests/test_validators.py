@@ -1,7 +1,11 @@
 """
 Unit tests for validators and domain functions (Uncle Bob Gauntlet).
 """
+import os
+import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
+import server.validators as validators_mod
 from server.validators import (
     normalize_nigerian_phone,
     clean_whatsapp_digits,
@@ -123,10 +127,30 @@ class TestValidators(unittest.TestCase):
     def test_process_uploaded_photos(self):
         # 1x1 transparent PNG in base64
         sample_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-        saved = process_uploaded_photos([sample_png], "test-sub-123")
-        self.assertEqual(len(saved), 1)
-        self.assertTrue(saved[0].endswith(".png"))
-        self.assertTrue(saved[0].startswith("/data/uploads/"))
+        with tempfile.TemporaryDirectory() as tmp_dir, \
+             patch.object(validators_mod, "UPLOAD_DIR", tmp_dir), \
+             patch.dict(os.environ, {"LAGOS_TEST_MODE": "1"}):
+            saved = process_uploaded_photos([sample_png], "test-sub-123")
+            self.assertEqual(len(saved), 1)
+            self.assertTrue(saved[0].endswith(".png"))
+            self.assertTrue(saved[0].startswith("/uploads/"))
+
+    def test_process_uploaded_photos_supabase_storage_mocked(self):
+        sample_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        mock_resp = MagicMock()
+        mock_resp.status = 201
+        mock_resp.__enter__.return_value = mock_resp
+        with tempfile.TemporaryDirectory() as tmp_dir, \
+             patch.object(validators_mod, "UPLOAD_DIR", tmp_dir), \
+             patch.object(validators_mod, "SUPABASE_URL", "https://example.supabase.co"), \
+             patch.object(validators_mod, "SUPABASE_KEY", "test-key"), \
+             patch.dict(os.environ, {"LAGOS_TEST_MODE": "0"}), \
+             patch("urllib.request.urlopen", return_value=mock_resp) as mock_open:
+            saved = process_uploaded_photos([sample_png], "test-sub-123")
+            self.assertEqual(len(saved), 1)
+            self.assertTrue(mock_open.called)
+            self.assertTrue(saved[0].startswith("https://example.supabase.co/storage/v1/object/public/"))
+            self.assertTrue(saved[0].endswith(".png"))
 
 if __name__ == '__main__':
     unittest.main()

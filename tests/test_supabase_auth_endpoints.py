@@ -1,5 +1,5 @@
 """
-Unit and Integration tests for Supabase Google OAuth JWT authentication across all auth-protected endpoints:
+Unit and Integration tests for Supabase Google OAuth JWT authentication across auth-protected endpoints:
 - /api/vendor/listings
 - /api/vendor/me
 - /api/vendor/submissions
@@ -7,20 +7,32 @@ Unit and Integration tests for Supabase Google OAuth JWT authentication across a
 - /api/reviews
 
 Validates:
-1. Endpoints succeed (200/201) when given a Supabase Google OAuth JWT.
-2. Succeeded even when SUPABASE_KEY is unset ("") as in Vercel environment.
-3. Succeeded even when the user has no prior row in the vendors table.
-4. Token extraction from Bearer header, X-Vendor-Token, X-Session-Token, and query parameters.
+1. Endpoints succeed (200/201) when given a Supabase Google OAuth JWT via Authorization: Bearer <token>.
+2. Succeed even when SUPABASE_KEY is unset ("") as in Vercel environment.
+3. Succeed even when the user has no prior row in the vendors table.
+4. Strictly reject legacy custom headers (X-Vendor-Token, X-Session-Token) and query-string tokens (401),
+   with CORS preflight exposing Bearer Authorization + X-Admin-Key only.
 """
-import unittest
-import json
 import base64
-import time
-import uuid
 import io
-from server.app import DirectoryAppHandler
-from server.db import init_db, get_connection
-import server.config as config
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+import uuid
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+from server import config, db as db_mod, email_service as email_mod, validators as val_mod
+from server.app import DirectoryAppHandler, admin_limiter
+from server.db import init_db
+from server.rate_limiter import limiter
+
 
 def create_simulated_supabase_jwt(sub: str, email: str, name: str = "Google User", exp_in_seconds: int = 3600) -> str:
     """Creates a standard simulated Supabase Auth JWT without external dependencies."""
@@ -33,16 +45,16 @@ def create_simulated_supabase_jwt(sub: str, email: str, name: str = "Google User
         "email": email,
         "app_metadata": {
             "provider": "google",
-            "providers": ["google"]
+            "providers": ["google"],
         },
         "user_metadata": {
             "full_name": name,
             "name": name,
             "email": email,
-            "avatar_url": "https://lh3.googleusercontent.com/test_avatar"
+            "avatar_url": "https://lh3.googleusercontent.com/test_avatar",
         },
         "exp": int(time.time()) + exp_in_seconds,
-        "iat": int(time.time())
+        "iat": int(time.time()),
     }
 
     def b64url(data: dict) -> str:
@@ -54,8 +66,10 @@ def create_simulated_supabase_jwt(sub: str, email: str, name: str = "Google User
     sig_b64 = "simulated_signature_blob"
     return f"{h_b64}.{p_b64}.{sig_b64}"
 
+
 class InMemRequestHandler(DirectoryAppHandler):
     """Subclass of DirectoryAppHandler for zero-socket in-memory testing."""
+
     def __init__(self, method: str, path: str, body: bytes = b"", headers: dict = None):
         self.rfile = io.BytesIO(body)
         self.wfile = io.BytesIO()
@@ -63,15 +77,17 @@ class InMemRequestHandler(DirectoryAppHandler):
         self.path = path
         self.request_version = "HTTP/1.1"
         self.requestline = f"{method} {path} HTTP/1.1"
+        self.directory = BASE_DIR
         self.headers = {
             "Content-Length": str(len(body)),
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
         }
         if headers:
             self.headers.update(headers)
         self.client_address = ("127.0.0.1", 54321)
         self.server = None
         self.close_connection = False
+        self._reset_resp_headers_state()
 
     def handle_request(self):
         if self.command == "GET":
@@ -96,24 +112,49 @@ class InMemRequestHandler(DirectoryAppHandler):
                 body_json = {"raw": parts[1].decode("utf-8", errors="replace")}
         return status_code, body_json, header_text
 
+
 class TestSupabaseAuthEndpoints(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp_dir = tempfile.TemporaryDirectory()
+        cls.temp_db_path = os.path.join(cls._tmp_dir.name, "supabase_auth_endpoints.db")
+        cls.temp_upload_dir = os.path.join(cls._tmp_dir.name, "uploads")
+        cls.temp_email_log = os.path.join(cls._tmp_dir.name, "email_log.txt")
+        os.makedirs(cls.temp_upload_dir, exist_ok=True)
+
+        cls._patches = [
+            patch.object(db_mod, "DB_PATH", cls.temp_db_path),
+            patch.object(config, "DB_PATH", cls.temp_db_path),
+            patch.object(val_mod, "UPLOAD_DIR", cls.temp_upload_dir),
+            patch.object(email_mod, "LOG_PATH", cls.temp_email_log),
+            patch.object(db_mod, "is_supabase_enabled", return_value=False),
+            patch.object(config, "SUPABASE_KEY", ""),
+            patch.dict(os.environ, {"LAGOS_TEST_MODE": "1", "LOG_PATH": cls.temp_email_log}),
+        ]
+        for p in cls._patches:
+            p.start()
+        limiter.clear()
+        admin_limiter.clear()
         init_db()
-        self.original_supabase_key = config.SUPABASE_KEY
-        # Explicitly ensure SUPABASE_KEY is empty to simulate Vercel deployment without key
-        config.SUPABASE_KEY = ""
+
+    @classmethod
+    def tearDownClass(cls):
+        limiter.clear()
+        admin_limiter.clear()
+        for p in reversed(cls._patches):
+            p.stop()
+        cls._tmp_dir.cleanup()
+
+    def setUp(self):
+        limiter.clear()
         self.test_sub = str(uuid.uuid4())
         self.test_email = f"google_user_{self.test_sub[:8]}@gmail.com"
         self.test_name = "Chief Google User"
         self.jwt_token = create_simulated_supabase_jwt(self.test_sub, self.test_email, self.test_name)
 
-    def tearDown(self):
-        config.SUPABASE_KEY = self.original_supabase_key
-
     def test_vendor_me_with_supabase_jwt_no_prior_vendor_row(self):
-        """GET /api/vendor/me succeeds (200) with Supabase Google OAuth JWT when user has no prior vendor record."""
         handler = InMemRequestHandler("GET", "/api/vendor/me", headers={
-            "Authorization": f"Bearer {self.jwt_token}"
+            "Authorization": f"Bearer {self.jwt_token}",
         })
         handler.handle_request()
         status, body, _ = handler.get_response()
@@ -125,9 +166,8 @@ class TestSupabaseAuthEndpoints(unittest.TestCase):
         self.assertEqual(vendor.get("business_name"), self.test_name)
 
     def test_vendor_listings_with_supabase_jwt_no_prior_vendor_row(self):
-        """GET /api/vendor/listings succeeds (200) with empty listings list."""
         handler = InMemRequestHandler("GET", "/api/vendor/listings", headers={
-            "Authorization": f"Bearer {self.jwt_token}"
+            "Authorization": f"Bearer {self.jwt_token}",
         })
         handler.handle_request()
         status, body, _ = handler.get_response()
@@ -137,9 +177,8 @@ class TestSupabaseAuthEndpoints(unittest.TestCase):
         self.assertIsInstance(body.get("listings"), list)
 
     def test_vendor_submissions_with_supabase_jwt_no_prior_vendor_row(self):
-        """GET /api/vendor/submissions succeeds (200) with empty submissions list."""
         handler = InMemRequestHandler("GET", "/api/vendor/submissions", headers={
-            "Authorization": f"Bearer {self.jwt_token}"
+            "Authorization": f"Bearer {self.jwt_token}",
         })
         handler.handle_request()
         status, body, _ = handler.get_response()
@@ -149,7 +188,6 @@ class TestSupabaseAuthEndpoints(unittest.TestCase):
         self.assertIsInstance(body.get("submissions"), list)
 
     def test_submissions_post_with_supabase_jwt_no_prior_vendor_row(self):
-        """POST /api/submissions succeeds (201) with draft submission created."""
         payload = {
             "business_name": f"Google Vendor Business {self.test_sub[:6]}",
             "rc_number": "RC 8829104",
@@ -160,11 +198,11 @@ class TestSupabaseAuthEndpoints(unittest.TestCase):
             "whatsapp": "08031234567",
             "contact_name": self.test_name,
             "contact_email": self.test_email,
-            "plan_tier": "verified"
+            "plan_tier": "verified",
         }
         body_bytes = json.dumps(payload).encode("utf-8")
         handler = InMemRequestHandler("POST", "/api/submissions", body=body_bytes, headers={
-            "Authorization": f"Bearer {self.jwt_token}"
+            "Authorization": f"Bearer {self.jwt_token}",
         })
         handler.handle_request()
         status, body, _ = handler.get_response()
@@ -174,15 +212,14 @@ class TestSupabaseAuthEndpoints(unittest.TestCase):
         self.assertTrue(body.get("submission_id"))
 
     def test_reviews_post_with_supabase_jwt(self):
-        """POST /api/reviews succeeds (201) when authenticated via Supabase Google OAuth JWT."""
         payload = {
-            "listing_id": "eko-hotel-and-suites",
+            "listing_id": "2",
             "star_rating": 5,
-            "comment": "Exceptional hospitality, security, and dining in Victoria Island."
+            "comment": "Exceptional hospitality, security, and dining in Victoria Island.",
         }
         body_bytes = json.dumps(payload).encode("utf-8")
         handler = InMemRequestHandler("POST", "/api/reviews", body=body_bytes, headers={
-            "Authorization": f"Bearer {self.jwt_token}"
+            "Authorization": f"Bearer {self.jwt_token}",
         })
         handler.handle_request()
         status, body, _ = handler.get_response()
@@ -190,44 +227,46 @@ class TestSupabaseAuthEndpoints(unittest.TestCase):
         self.assertEqual(status, 201, f"Expected 201, got {status}: {body}")
         self.assertTrue(body.get("success"))
         review = body.get("review", {})
-        self.assertEqual(review.get("listing_id"), "eko-hotel-and-suites")
+        self.assertEqual(review.get("listing_id"), "2")
         self.assertEqual(review.get("star_rating"), 5)
 
-    def test_token_via_x_vendor_token_header(self):
-        """Verifies authentication succeeds when JWT is passed via X-Vendor-Token."""
+    def test_legacy_x_vendor_token_header_rejected(self):
+        """Strictly Bearer-only: X-Vendor-Token header must return 401."""
         handler = InMemRequestHandler("GET", "/api/vendor/me", headers={
-            "X-Vendor-Token": self.jwt_token
+            "X-Vendor-Token": self.jwt_token,
         })
         handler.handle_request()
-        status, body, _ = handler.get_response()
-        self.assertEqual(status, 200)
-        self.assertEqual(body["vendor"]["email"], self.test_email)
+        status, _, _ = handler.get_response()
+        self.assertEqual(status, 401)
 
-    def test_token_via_x_session_token_header(self):
-        """Verifies authentication succeeds when JWT is passed via X-Session-Token."""
+    def test_legacy_x_session_token_header_rejected(self):
+        """Strictly Bearer-only: X-Session-Token header must return 401."""
         handler = InMemRequestHandler("GET", "/api/vendor/me", headers={
-            "X-Session-Token": self.jwt_token
+            "X-Session-Token": self.jwt_token,
         })
         handler.handle_request()
-        status, body, _ = handler.get_response()
-        self.assertEqual(status, 200)
-        self.assertEqual(body["vendor"]["email"], self.test_email)
+        status, _, _ = handler.get_response()
+        self.assertEqual(status, 401)
 
-    def test_token_via_query_param(self):
-        """Verifies authentication succeeds when JWT is passed via ?vendor_token query param."""
-        handler = InMemRequestHandler("GET", f"/api/vendor/me?vendor_token={self.jwt_token}")
-        handler.handle_request()
-        status, body, _ = handler.get_response()
-        self.assertEqual(status, 200)
-        self.assertEqual(body["vendor"]["email"], self.test_email)
+    def test_token_via_query_param_rejected(self):
+        """Query-string tokens (?vendor_token=, ?session_token=, ?token=, ?access_token=) must return 401."""
+        for param in ("vendor_token", "session_token", "token", "access_token"):
+            handler = InMemRequestHandler("GET", f"/api/vendor/me?{param}={self.jwt_token}")
+            handler.handle_request()
+            status, _, _ = handler.get_response()
+            self.assertEqual(status, 401, f"?{param}= should be rejected with 401")
 
-    def test_cors_options_preflight_allows_x_session_token(self):
-        """Verifies OPTIONS pre-flight returns 204 and allows X-Session-Token header."""
+    def test_cors_options_preflight_allows_bearer_only(self):
+        """OPTIONS preflight returns 204 and allows Authorization + X-Admin-Key (no legacy custom token headers)."""
         handler = InMemRequestHandler("OPTIONS", "/api/vendor/me")
         handler.handle_request()
         status, _, header_text = handler.get_response()
         self.assertEqual(status, 204)
-        self.assertIn("X-Session-Token", header_text)
+        self.assertIn("Authorization", header_text)
+        self.assertIn("X-Admin-Key", header_text)
+        self.assertNotIn("X-Session-Token", header_text)
+        self.assertNotIn("X-Vendor-Token", header_text)
+
 
 if __name__ == "__main__":
     unittest.main()

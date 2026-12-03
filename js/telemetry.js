@@ -4,29 +4,84 @@
  * questionnaire conversion funnels, and vendor actions.
  */
 
+// Shared subpath helper (idempotent across load orders)
+if (typeof window !== 'undefined' && typeof window.appUrl !== 'function') {
+  window.getAppBase = function getAppBase() {
+    if (typeof window.__APP_BASE__ === 'string') {
+      const raw = window.__APP_BASE__.trim().replace(/\/+$/, '');
+      return raw && raw.startsWith('/') ? raw : '';
+    }
+    if (typeof document !== 'undefined') {
+      const meta = document.querySelector('meta[name="app-base"]');
+      if (meta) {
+        const mVal = (meta.getAttribute('content') || '').trim().replace(/\/+$/, '');
+        if (mVal) return mVal.startsWith('/') ? mVal : '/' + mVal;
+      }
+      const baseEl = document.querySelector('base[href]');
+      if (baseEl) {
+        try {
+          const bPath = new URL(baseEl.getAttribute('href'), window.location.origin).pathname.replace(/\/+$/, '');
+          if (bPath && bPath !== '/') return bPath;
+        } catch (_) {}
+      }
+    }
+    const pathname = (window.location && window.location.pathname) || '';
+    const match = pathname.match(
+      /^(\/directory)\/(?:$|index\.html|directory(?:\.html)?|listing(?:\.html)?|vendor(?:\.html)?|admin(?:\.html)?|api\/|css\/|js\/|img\/|uploads\/)/i
+    );
+    return match ? match[1] : '';
+  };
+
+  window.appUrl = function appUrl(path) {
+    const base = window.getAppBase();
+    if (!path) return base ? base + '/' : '/';
+    const str = String(path).trim();
+    if (/^(https?:|mailto:|tel:|data:|blob:|#)/i.test(str) || str.startsWith('//')) {
+      return str;
+    }
+    const clean = str.replace(/^\.\//, '');
+    const rel = clean.startsWith('/') ? clean : '/' + clean;
+    if (!base) return rel;
+    if (rel === '/') return base + '/';
+    if (rel === base + '/' || rel.startsWith(base + '/')) return rel;
+    return base + rel;
+  };
+}
+
+function isValidPostHogKey(key) {
+  return Boolean(key && typeof key === 'string' && key.trim() && key.trim() !== 'phc_PLACEHOLDER_KEY');
+}
+
+function normalizePostHogHost(host) {
+  const fallback = 'https://us.i.posthog.com';
+  if (!host || typeof host !== 'string') return fallback;
+  const trimmed = host.trim().replace(/\/+$/, '');
+  return /^https?:\/\/[^/\s]+/i.test(trimmed) ? trimmed : fallback;
+}
+
+function sanitizeTelemetryProps(obj) {
+  if (!obj || typeof obj !== 'object') return {};
+  const out = {};
+  const sensitiveRe = /password|token|secret|passkey|authorization|id_token|access_token|email|phone|whatsapp/i;
+  Object.keys(obj).forEach(k => {
+    if (!sensitiveRe.test(k)) {
+      out[k] = obj[k];
+    }
+  });
+  return out;
+}
+
 // PostHog Configuration (Configured securely via /api/telemetry/config)
 const savedKey = typeof localStorage !== 'undefined' ? localStorage.getItem('lagos_posthog_key') : null;
 const savedHost = typeof localStorage !== 'undefined' ? localStorage.getItem('lagos_posthog_host') : null;
 
 window.POSTHOG_CONFIG = {
-  apiKey: window.POSTHOG_API_KEY || savedKey || '',
-  apiHost: window.POSTHOG_API_HOST || savedHost || 'https://us.i.posthog.com',
+  apiKey: window.POSTHOG_API_KEY || (isValidPostHogKey(savedKey) ? savedKey : ''),
+  apiHost: normalizePostHogHost(window.POSTHOG_API_HOST || savedHost),
   enabled: true
 };
 
-// Auto-load telemetry config from backend environment if not hardcoded
-if (!window.POSTHOG_CONFIG.apiKey && typeof fetch !== 'undefined') {
-  fetch('/api/telemetry/config')
-    .then(r => r.json())
-    .then(data => {
-      if (data && data.api_key && window.setPostHogKey) {
-        window.setPostHogKey(data.api_key, data.api_host);
-      }
-    })
-    .catch(() => {});
-}
-
-// Initialize PostHog Web Snippet
+// Initialize PostHog Web Snippet Stub
 (function () {
   if (window.posthog) return;
   var ph = (window.posthog = []);
@@ -35,6 +90,7 @@ if (!window.POSTHOG_CONFIG.apiKey && typeof fetch !== 'undefined') {
     function createStub(obj, method) {
       var parts = method.split('.');
       if (parts.length === 2) {
+        if (!obj[parts[0]]) obj[parts[0]] = [];
         obj = obj[parts[0]];
         method = parts[1];
       }
@@ -71,20 +127,27 @@ if (!window.POSTHOG_CONFIG.apiKey && typeof fetch !== 'undefined') {
     ph._i.push([apiKey, config, name]);
   };
   ph.__SV = 1;
+})();
+
+function loadPostHogScript(apiHost) {
+  if (typeof document === 'undefined' || window.__posthogScriptLoaded) return;
+  const safeHost = normalizePostHogHost(apiHost);
+  window.__posthogScriptLoaded = true;
   var script = document.createElement('script');
   script.type = 'text/javascript';
   script.async = true;
-  script.src = window.POSTHOG_CONFIG.apiHost + '/static/array.js';
+  script.src = safeHost + '/static/array.js';
   var firstScript = document.getElementsByTagName('script')[0];
   if (firstScript && firstScript.parentNode) {
     firstScript.parentNode.insertBefore(script, firstScript);
   } else if (document.head) {
     document.head.appendChild(script);
   }
-})();
+}
 
-// Safely configure and initialize
-if (window.posthog && window.POSTHOG_CONFIG.apiKey && window.POSTHOG_CONFIG.apiKey !== 'phc_PLACEHOLDER_KEY') {
+// Safely configure and initialize when a valid key is already known
+if (window.posthog && isValidPostHogKey(window.POSTHOG_CONFIG.apiKey)) {
+  loadPostHogScript(window.POSTHOG_CONFIG.apiHost);
   window.posthog.init(window.POSTHOG_CONFIG.apiKey, {
     api_host: window.POSTHOG_CONFIG.apiHost,
     autocapture: true,
@@ -100,17 +163,39 @@ if (window.posthog && window.POSTHOG_CONFIG.apiKey && window.POSTHOG_CONFIG.apiK
   console.info('[PostHog] Running in Dev/Preview mode. Events logged to console. To send to cloud, set window.POSTHOG_API_KEY or call setPostHogKey("your_key").');
 }
 
+// Auto-load telemetry config from backend environment if not hardcoded
+if (!isValidPostHogKey(window.POSTHOG_CONFIG.apiKey) && typeof fetch !== 'undefined') {
+  const telemetryUrl = typeof window.appUrl === 'function' ? window.appUrl('/api/telemetry/config') : '/api/telemetry/config';
+  fetch(telemetryUrl)
+    .then(r => {
+      if (!r.ok) return null;
+      return r.json();
+    })
+    .then(data => {
+      if (data && isValidPostHogKey(data.api_key) && window.setPostHogKey) {
+        window.setPostHogKey(data.api_key, data.api_host);
+      }
+    })
+    .catch(() => {});
+}
+
 /**
  * Runtime helper to configure API key directly from browser console
  */
 window.setPostHogKey = function (key, host) {
-  if (!key) return;
-  localStorage.setItem('lagos_posthog_key', key);
+  if (!isValidPostHogKey(key)) return;
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('lagos_posthog_key', key);
+  }
   window.POSTHOG_CONFIG.apiKey = key;
   if (host) {
-    localStorage.setItem('lagos_posthog_host', host);
-    window.POSTHOG_CONFIG.apiHost = host;
+    const safeHost = normalizePostHogHost(host);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('lagos_posthog_host', safeHost);
+    }
+    window.POSTHOG_CONFIG.apiHost = safeHost;
   }
+  loadPostHogScript(window.POSTHOG_CONFIG.apiHost);
   if (window.posthog && typeof window.posthog.init === 'function') {
     window.posthog.init(key, {
       api_host: window.POSTHOG_CONFIG.apiHost,
@@ -124,21 +209,22 @@ window.setPostHogKey = function (key, host) {
 
 /**
  * Universal Event Tracker (Safe wrapper around posthog.capture)
- * @param {string} eventName 
- * @param {object} properties 
+ * @param {string} eventName
+ * @param {object} properties
  */
 window.trackEvent = function (eventName, properties) {
-  properties = properties || {};
-  properties.platform = 'lagos_updates_directory';
-  properties.timestamp = new Date().toISOString();
-  properties.page = document.body ? document.body.dataset.page || window.location.pathname : window.location.pathname;
+  const cleanProps = sanitizeTelemetryProps(properties);
+  cleanProps.platform = 'lagos_updates_directory';
+  cleanProps.timestamp = new Date().toISOString();
+  cleanProps.page = (typeof document !== 'undefined' && document.body && document.body.dataset.page) ||
+                    (typeof window !== 'undefined' && window.location && window.location.pathname) || '';
 
-  // Always log to console in dev mode
-  console.log(`[PostHog Track] 📊 ${eventName}:`, properties);
+  // Always log sanitized event metadata to console in dev mode
+  console.log(`[PostHog Track] 📊 ${eventName}:`, cleanProps);
 
-  if (window.posthog && typeof window.posthog.capture === 'function' && window.POSTHOG_CONFIG.apiKey !== 'phc_PLACEHOLDER_KEY') {
+  if (window.posthog && typeof window.posthog.capture === 'function' && isValidPostHogKey(window.POSTHOG_CONFIG.apiKey)) {
     try {
-      window.posthog.capture(eventName, properties);
+      window.posthog.capture(eventName, cleanProps);
     } catch (err) {
       console.warn('[PostHog] Capture error:', err);
     }
@@ -146,16 +232,16 @@ window.trackEvent = function (eventName, properties) {
 };
 
 /**
- * Identify Vendor (associates events with vendor email upon login)
- * @param {string} vendorId 
- * @param {object} traits 
+ * Identify Vendor (associates events with vendor upon login)
+ * @param {string} vendorId
+ * @param {object} traits
  */
 window.identifyVendor = function (vendorId, traits) {
-  traits = traits || {};
-  console.log(`[PostHog Identify] 👤 Vendor identified:`, vendorId, traits);
-  if (window.posthog && typeof window.posthog.identify === 'function' && window.POSTHOG_CONFIG.apiKey !== 'phc_PLACEHOLDER_KEY') {
+  const cleanTraits = sanitizeTelemetryProps(traits);
+  console.log('[PostHog Identify] 👤 Vendor identified.');
+  if (window.posthog && typeof window.posthog.identify === 'function' && isValidPostHogKey(window.POSTHOG_CONFIG.apiKey)) {
     try {
-      window.posthog.identify(vendorId, traits);
+      window.posthog.identify(vendorId, cleanTraits);
     } catch (err) {
       console.warn('[PostHog] Identify error:', err);
     }
