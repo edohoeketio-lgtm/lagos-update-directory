@@ -435,6 +435,7 @@
       <div class="nav-right" style="display:flex; align-items:center; gap:12px;">
         <a href="index.html" class="nav-action-link">View Public Directory</a>
         <button type="button" id="btn-open-offer-modal" class="btn-offer" style="padding:7px 14px; font-size:12px;">✉ Send Promo Offer</button>
+        <button type="button" id="btn-wipe-all-data" style="padding:6px 14px; border:1px solid #FCA5A5; background:#FEF2F2; color:#B91C1C; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer;" title="Permanently wipe all listings, submissions, users, and test data">🧹 Wipe All Data</button>
         <button type="button" id="btn-lock-admin" style="padding:6px 14px; border:1px solid #CCC; background:#FFF; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer;">🔒 Lock Desk</button>
       </div>
     </div>
@@ -461,6 +462,9 @@
       <button type="button" id="tab-btn-pending" class="filter-tab active" role="tab" aria-selected="true" data-admin-tab="pending">
         📥 Pending Applications (<span id="tab-count-pending">0</span>)
       </button>
+      <button type="button" id="tab-btn-rejected" class="filter-tab" role="tab" aria-selected="false" data-admin-tab="rejected">
+        ❌ Rejected (<span id="tab-count-rejected">0</span>)
+      </button>
       <button type="button" id="tab-btn-requests" class="filter-tab" role="tab" aria-selected="false" data-admin-tab="requests">
         🔄 Vendor Requests (<span id="tab-count-requests">0</span>)
       </button>
@@ -476,6 +480,13 @@
     <div id="section-pending">
       <div class="submissions-list" id="submissions-list">
         <div class="empty-state">Loading applications…</div>
+      </div>
+    </div>
+
+    <!-- REJECTED SUBMISSIONS LIST -->
+    <div id="section-rejected" style="display:none;">
+      <div class="submissions-list" id="rejected-submissions-list">
+        <div class="empty-state">No rejected applications.</div>
       </div>
     </div>
 
@@ -567,16 +578,25 @@
         <button type="button" id="offer-close-btn" aria-label="Close offer modal" style="background:none;border:none;font-size:24px;cursor:pointer;color:#6B7280;line-height:1;min-width:44px;min-height:44px;">&times;</button>
       </div>
       <p style="font-size:13px;color:#4B5563;margin:0 0 14px;line-height:1.5;">
-        Dispatch a branded Lagos Updates promotional offer or renewal discount directly to a vendor.
+        Dispatch a branded Lagos Updates promotional offer or renewal discount to a single vendor or broadcast to every email on your contact list.
       </p>
       <form id="offer-form" style="display:flex;flex-direction:column;gap:12px;">
-        <div>
-          <label for="offer-to-email" style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Vendor Email *</label>
-          <input type="email" id="offer-to-email" required placeholder="vendor@business.ng" style="width:100%;border:1px solid #D1D5DB;border-radius:10px;padding:10px 12px;box-sizing:border-box;">
+        <div style="display:flex;gap:8px;background:#F3F4F6;padding:4px;border-radius:10px;">
+          <button type="button" id="offer-mode-single" data-offer-mode="single" style="flex:1;padding:8px 10px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;background:#000;color:#FFF;">Single Vendor</button>
+          <button type="button" id="offer-mode-all" data-offer-mode="all" style="flex:1;padding:8px 10px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;color:#374151;">All Contacts (<span id="offer-contact-count">0</span>)</button>
         </div>
-        <div>
-          <label for="offer-business-name" style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Business Name</label>
-          <input type="text" id="offer-business-name" placeholder="e.g. Eko Suites" style="width:100%;border:1px solid #D1D5DB;border-radius:10px;padding:10px 12px;box-sizing:border-box;">
+        <div id="offer-broadcast-banner" style="display:none;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;line-height:1.45;">
+          📢 Broadcast Mode: This offer will be sent individually to all <strong id="offer-broadcast-count">0</strong> unique contact email(s) across your directory listings, applications, and vendor accounts.
+        </div>
+        <div id="offer-single-recipient-fields" style="display:flex;flex-direction:column;gap:12px;">
+          <div>
+            <label for="offer-to-email" style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Vendor Email *</label>
+            <input type="email" id="offer-to-email" required placeholder="vendor@business.ng" style="width:100%;border:1px solid #D1D5DB;border-radius:10px;padding:10px 12px;box-sizing:border-box;">
+          </div>
+          <div>
+            <label for="offer-business-name" style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Business Name</label>
+            <input type="text" id="offer-business-name" placeholder="e.g. Eko Suites" style="width:100%;border:1px solid #D1D5DB;border-radius:10px;padding:10px 12px;box-sizing:border-box;">
+          </div>
         </div>
         <div>
           <label for="offer-title" style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Offer Title *</label>
@@ -798,118 +818,185 @@
         .join('');
     }
 
+    function buildSubmissionCard(s) {
+      const card = document.createElement('div');
+      card.className = 'sub-card ' + (s.status === 'approved' ? 'approved' : '');
+      card.id = 'sub-' + String(s.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+
+      const photos = Array.isArray(s.photos) ? s.photos : [];
+      const validPhotos = photos.map(p => sanitizeUrl(p)).filter(Boolean);
+      let photosHtml = '';
+      if (validPhotos.length > 0) {
+        photosHtml = `
+          <div>
+            <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); display:block; margin-bottom: 6px;">Uploaded Photos (${validPhotos.length}):</span>
+            <div class="sub-photos">
+              ${validPhotos.map(safeP => `<img src="${escapeHtml(safeP)}" class="sub-photo-thumb" alt="Photo" data-action="view-photo" data-photo-url="${escapeHtml(safeP)}" style="cursor:pointer;" title="Tap to expand">`).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      let driveHtml = '';
+      const safeDriveUrl = sanitizeExternalUrl(s.drive_link);
+      if (safeDriveUrl) {
+        driveHtml = `<div style="font-size: 13px;"><a href="${escapeHtml(safeDriveUrl)}" target="_blank" rel="noopener noreferrer" style="color: #0066cc; font-weight: 600;">📁 View Cloud Drive Folder &rarr;</a></div>`;
+      }
+
+      const planSpec = getPlanSpec(s.plan_tier);
+      const normPlan = planSpec.key;
+      const badgeClass = planSpec.promoted ? 'featured' : 'verified';
+      const badgeText = `${planSpec.promoted ? '⭐ ' : ''}${planSpec.label} (${formatNaira(planSpec.amount)})`;
+      const rawStatus = String(s.status || 'pending');
+      const safeStatusClass = rawStatus.replace(/[^a-zA-Z0-9_-]/g, '');
+      const waDigits = String(s.whatsapp || '').replace(/[^0-9]/g, '');
+      const waMsg = `Hello ${String(s.contact_name || '')}, this is Lagos Updates Directory team regarding your application for ${String(s.business_name || '')}`;
+      const waHref = `https://wa.me/${encodeURIComponent(waDigits)}?text=${encodeURIComponent(waMsg)}`;
+      const refShort = String(s.id || '').slice(0, 8).toUpperCase();
+
+      const rejectionNotesHtml = (rawStatus === 'rejected' && s.notes)
+        ? `<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:12px 14px;font-size:13px;color:#991B1B;white-space:pre-line;"><strong>Rejection Reason:</strong><br>${escapeHtml(s.notes)}</div>`
+        : '';
+
+      card.innerHTML = `
+        <div class="sub-top">
+          <div>
+            <div class="sub-title">${escapeHtml(s.business_name)}</div>
+            <div style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
+              Ref: ${escapeHtml(refShort)} &middot; Applied on ${escapeHtml(s.created_at)}
+            </div>
+          </div>
+          <div>
+            <span class="sub-badge ${escapeHtml(badgeClass)}">${escapeHtml(badgeText)}</span>
+            <span class="sub-badge ${escapeHtml(safeStatusClass)}" style="margin-left: 6px;">Status: ${escapeHtml(rawStatus.toUpperCase())}</span>
+            ${s.payment_status === 'paid' ? `<span class="sub-badge" style="background:#E8F5E9; color:#008A05; font-weight:800; margin-left:6px;">💳 PAID (Flutterwave)</span>` : `<span class="sub-badge" style="background:#FFFBEB; color:#B45309; font-weight:600; margin-left:6px;">⏳ UNPAID</span>`}
+          </div>
+        </div>
+
+        <div class="sub-grid">
+          <div class="sub-grid-item"><span>Category</span><strong>${escapeHtml(String(s.category || '').toUpperCase())}</strong></div>
+          <div class="sub-grid-item"><span>Neighborhood</span><strong>${escapeHtml(s.area)}, Lagos</strong></div>
+          <div class="sub-grid-item"><span>CAC Reg No</span><strong style="color:#0066cc;">${escapeHtml(s.rc_number || 'UNVERIFIED')}</strong><a href="https://search.cac.gov.ng" target="_blank" rel="noopener noreferrer" style="font-size:11px; text-decoration:underline; color:#0066cc; display:block; margin-top:2px;">Verify on CAC Portal &rarr;</a></div>
+          <div class="sub-grid-item"><span>Contact Person</span><strong>${escapeHtml(s.contact_name)} (${escapeHtml(s.contact_email)})</strong></div>
+        </div>
+
+        <div class="sub-desc">
+          <strong>Description:</strong> ${escapeHtml(s.description)}
+        </div>
+
+        ${rejectionNotesHtml}
+        ${photosHtml}
+        ${driveHtml}
+
+        <div class="sub-actions">
+          ${waDigits ? `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" class="btn-approve" style="background:#25D366; text-decoration:none;">Chat on WhatsApp &rarr;</a>` : ''}
+          ${rawStatus === 'pending' ? `
+            <select class="admin-plan-select" data-sub-id="${escapeHtml(s.id)}" aria-label="Select plan tier">
+              ${buildPlanSelectOptions(normPlan)}
+            </select>
+            <button type="button" class="${planSpec.promoted ? 'btn-approve-featured' : 'btn-approve'}" data-action="accept-submission" data-sub-id="${escapeHtml(s.id)}">✓ Accept Selected Plan (${escapeHtml(formatNaira(planSpec.amount))})</button>
+            <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
+            <button type="button" class="btn-reject" data-action="open-reject" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">✕ Reject</button>
+            <button type="button" style="background:transparent; border:1px dashed #9CA3AF; color:#4B5563; font-size:12px; font-weight:600; padding:6px 10px; border-radius:6px; cursor:pointer;" data-action="approve-submission" data-sub-id="${escapeHtml(s.id)}" data-featured="${planSpec.promoted ? '1' : '0'}">⚡ Direct Publish</button>
+            <button type="button" class="btn-reject" style="background:#FFF; color:#991B1B; border:1px solid #FCA5A5;" data-action="delete-submission" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">🗑 Delete</button>
+          ` : rawStatus === 'accepted' ? `
+            <span style="font-size: 12px; font-weight: 700; color: #1D4ED8; align-self: center; background: #EFF6FF; padding: 6px 12px; border-radius: 9999px; border: 1px solid #BFDBFE;">⏳ Accepted (${escapeHtml(planSpec.label)} · ${escapeHtml(formatNaira(planSpec.amount))})</span>
+            <button type="button" class="btn-approve" style="background:#4B5563;" data-action="accept-submission" data-sub-id="${escapeHtml(s.id)}" data-plan="${escapeHtml(normPlan)}">✉ Resend Invoice</button>
+            <button type="button" class="btn-approve" data-action="approve-submission" data-sub-id="${escapeHtml(s.id)}" data-featured="${planSpec.promoted ? '1' : '0'}">⚡ Force Publish Now</button>
+            <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
+            <button type="button" class="btn-reject" data-action="open-reject" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">✕ Reject</button>
+          ` : rawStatus === 'rejected' ? `
+            <span style="font-size: 12px; font-weight: 700; color: #991B1B; align-self: center; background:#FEE2E2; padding:5px 12px; border-radius:9999px;">✕ Application Rejected</span>
+            <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
+            <button type="button" class="btn-reject" style="background:#FFF; color:#991B1B; border:1px solid #FCA5A5;" data-action="delete-submission" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">🗑 Delete</button>
+          ` : `
+            <span style="font-size: 13px; font-weight: 700; color: #008A05; align-self: center;">✓ Active in Live Directory</span>
+            <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
+          `}
+        </div>
+      `;
+      return card;
+    }
+
     async function loadSubmissions() {
       if (!adminKey) return;
       const listEl = document.getElementById('submissions-list');
+      const rejectedListEl = document.getElementById('rejected-submissions-list');
       loadMetrics();
       try {
         const res = await adminFetch('/api/admin/submissions');
         const data = await res.json().catch(() => ({}));
         const subs = data.submissions || [];
-        const pendingCount = subs.filter(s => s.status === 'pending').length;
-        document.getElementById('tab-count-pending').textContent = pendingCount;
+        const pendingSubs = subs.filter(s => s.status === 'pending' || s.status === 'accepted');
+        const rejectedSubs = subs.filter(s => s.status === 'rejected');
 
-        if (subs.length === 0) {
-          listEl.innerHTML = '<div class="empty-state"><h3>No business submissions yet.</h3><p>When vendors apply via "List Business", they appear here for review.</p></div>';
-          return;
+        const pendingCountEl = document.getElementById('tab-count-pending');
+        if (pendingCountEl) pendingCountEl.textContent = pendingSubs.length;
+        const rejectedCountEl = document.getElementById('tab-count-rejected');
+        if (rejectedCountEl) rejectedCountEl.textContent = rejectedSubs.length;
+
+        if (listEl) {
+          if (pendingSubs.length === 0) {
+            listEl.innerHTML = '<div class="empty-state"><h3>No pending business applications.</h3><p>When vendors apply via "List Business", they appear here for review.</p></div>';
+          } else {
+            listEl.innerHTML = '';
+            pendingSubs.forEach(s => listEl.appendChild(buildSubmissionCard(s)));
+          }
         }
 
-        listEl.innerHTML = '';
-        subs.forEach(s => {
-          const card = document.createElement('div');
-          card.className = 'sub-card ' + (s.status === 'approved' ? 'approved' : '');
-          card.id = 'sub-' + String(s.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
-
-          const photos = Array.isArray(s.photos) ? s.photos : [];
-          const validPhotos = photos.map(p => sanitizeUrl(p)).filter(Boolean);
-          let photosHtml = '';
-          if (validPhotos.length > 0) {
-            photosHtml = `
-              <div>
-                <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); display:block; margin-bottom: 6px;">Uploaded Photos (${validPhotos.length}):</span>
-                <div class="sub-photos">
-                  ${validPhotos.map(safeP => `<img src="${escapeHtml(safeP)}" class="sub-photo-thumb" alt="Photo" data-action="view-photo" data-photo-url="${escapeHtml(safeP)}" style="cursor:pointer;" title="Tap to expand">`).join('')}
-                </div>
-              </div>
-            `;
+        if (rejectedListEl) {
+          if (rejectedSubs.length === 0) {
+            rejectedListEl.innerHTML = '<div class="empty-state"><h3>No rejected applications.</h3><p>Applications you reject will be moved here out of your pending queue.</p></div>';
+          } else {
+            rejectedListEl.innerHTML = '';
+            rejectedSubs.forEach(s => rejectedListEl.appendChild(buildSubmissionCard(s)));
           }
-
-          let driveHtml = '';
-          const safeDriveUrl = sanitizeExternalUrl(s.drive_link);
-          if (safeDriveUrl) {
-            driveHtml = `<div style="font-size: 13px;"><a href="${escapeHtml(safeDriveUrl)}" target="_blank" rel="noopener noreferrer" style="color: #0066cc; font-weight: 600;">📁 View Cloud Drive Folder &rarr;</a></div>`;
-          }
-
-          const planSpec = getPlanSpec(s.plan_tier);
-          const normPlan = planSpec.key;
-          const badgeClass = planSpec.promoted ? 'featured' : 'verified';
-          const badgeText = `${planSpec.promoted ? '⭐ ' : ''}${planSpec.label} (${formatNaira(planSpec.amount)})`;
-          const rawStatus = String(s.status || 'pending');
-          const safeStatusClass = rawStatus.replace(/[^a-zA-Z0-9_-]/g, '');
-          const waDigits = String(s.whatsapp || '').replace(/[^0-9]/g, '');
-          const waMsg = `Hello ${String(s.contact_name || '')}, this is Lagos Updates Directory team regarding your application for ${String(s.business_name || '')}`;
-          const waHref = `https://wa.me/${encodeURIComponent(waDigits)}?text=${encodeURIComponent(waMsg)}`;
-          const refShort = String(s.id || '').slice(0, 8).toUpperCase();
-
-          card.innerHTML = `
-            <div class="sub-top">
-              <div>
-                <div class="sub-title">${escapeHtml(s.business_name)}</div>
-                <div style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
-                  Ref: ${escapeHtml(refShort)} &middot; Applied on ${escapeHtml(s.created_at)}
-                </div>
-              </div>
-              <div>
-                <span class="sub-badge ${escapeHtml(badgeClass)}">${escapeHtml(badgeText)}</span>
-                <span class="sub-badge ${escapeHtml(safeStatusClass)}" style="margin-left: 6px;">Status: ${escapeHtml(rawStatus.toUpperCase())}</span>
-                ${s.payment_status === 'paid' ? `<span class="sub-badge" style="background:#E8F5E9; color:#008A05; font-weight:800; margin-left:6px;">💳 PAID (Flutterwave)</span>` : `<span class="sub-badge" style="background:#FFFBEB; color:#B45309; font-weight:600; margin-left:6px;">⏳ UNPAID</span>`}
-              </div>
-            </div>
-
-            <div class="sub-grid">
-              <div class="sub-grid-item"><span>Category</span><strong>${escapeHtml(String(s.category || '').toUpperCase())}</strong></div>
-              <div class="sub-grid-item"><span>Neighborhood</span><strong>${escapeHtml(s.area)}, Lagos</strong></div>
-              <div class="sub-grid-item"><span>CAC Reg No</span><strong style="color:#0066cc;">${escapeHtml(s.rc_number || 'UNVERIFIED')}</strong><a href="https://search.cac.gov.ng" target="_blank" rel="noopener noreferrer" style="font-size:11px; text-decoration:underline; color:#0066cc; display:block; margin-top:2px;">Verify on CAC Portal &rarr;</a></div>
-              <div class="sub-grid-item"><span>Contact Person</span><strong>${escapeHtml(s.contact_name)} (${escapeHtml(s.contact_email)})</strong></div>
-            </div>
-
-            <div class="sub-desc">
-              <strong>Description:</strong> ${escapeHtml(s.description)}
-            </div>
-
-            ${photosHtml}
-            ${driveHtml}
-
-            <div class="sub-actions">
-              ${waDigits ? `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" class="btn-approve" style="background:#25D366; text-decoration:none;">Chat on WhatsApp &rarr;</a>` : ''}
-              ${rawStatus === 'pending' ? `
-                <select class="admin-plan-select" data-sub-id="${escapeHtml(s.id)}" aria-label="Select plan tier">
-                  ${buildPlanSelectOptions(normPlan)}
-                </select>
-                <button type="button" class="${planSpec.promoted ? 'btn-approve-featured' : 'btn-approve'}" data-action="accept-submission" data-sub-id="${escapeHtml(s.id)}">✓ Accept Selected Plan (${escapeHtml(formatNaira(planSpec.amount))})</button>
-                <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
-                <button type="button" class="btn-reject" data-action="open-reject" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">✕ Reject</button>
-                <button type="button" style="background:transparent; border:1px dashed #9CA3AF; color:#4B5563; font-size:12px; font-weight:600; padding:6px 10px; border-radius:6px; cursor:pointer;" data-action="approve-submission" data-sub-id="${escapeHtml(s.id)}" data-featured="${planSpec.promoted ? '1' : '0'}">⚡ Direct Publish</button>
-              ` : rawStatus === 'accepted' ? `
-                <span style="font-size: 12px; font-weight: 700; color: #1D4ED8; align-self: center; background: #EFF6FF; padding: 6px 12px; border-radius: 9999px; border: 1px solid #BFDBFE;">⏳ Accepted (${escapeHtml(planSpec.label)} · ${escapeHtml(formatNaira(planSpec.amount))})</span>
-                <button type="button" class="btn-approve" style="background:#4B5563;" data-action="accept-submission" data-sub-id="${escapeHtml(s.id)}" data-plan="${escapeHtml(normPlan)}">✉ Resend Invoice</button>
-                <button type="button" class="btn-approve" data-action="approve-submission" data-sub-id="${escapeHtml(s.id)}" data-featured="${planSpec.promoted ? '1' : '0'}">⚡ Force Publish Now</button>
-                <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
-                <button type="button" class="btn-reject" data-action="open-reject" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">✕ Reject</button>
-              ` : rawStatus === 'rejected' ? `
-                <span style="font-size: 12px; font-weight: 700; color: #991B1B; align-self: center; background:#FEE2E2; padding:5px 12px; border-radius:9999px;">✕ Application Rejected</span>
-                <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
-              ` : `
-                <span style="font-size: 13px; font-weight: 700; color: #008A05; align-self: center;">✓ Active in Live Directory</span>
-                <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
-              `}
-            </div>
-          `;
-          listEl.appendChild(card);
-        });
-
+        }
       } catch (err) {
-        listEl.innerHTML = '<div class="empty-state">Failed to load submissions. Please ensure backend is running.</div>';
+        if (listEl) {
+          listEl.innerHTML = '<div class="empty-state">Failed to load submissions. Please ensure backend is running.</div>';
+        }
+      }
+    }
+
+    async function handleDeleteSubmission(subId, bizName) {
+      if (!confirm(`Permanently delete application "${bizName || subId}"? This cannot be undone.`)) return;
+      try {
+        const res = await adminFetch(`/api/admin/submissions/${encodeURIComponent(subId)}/delete`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          loadSubmissions();
+          loadMetrics();
+        } else {
+          alert('Error: ' + (data.error || 'Failed to delete submission'));
+        }
+      } catch (err) {
+        alert('Connection error deleting submission.');
+      }
+    }
+
+    async function handleWipeAllData() {
+      const typed = prompt('⚠️ DANGER: This will permanently wipe ALL listings, submissions, users, vendors, reviews, and payment records from this platform.\n\nType WIPE to confirm:');
+      if (typed !== 'WIPE') return;
+      try {
+        const res = await adminFetch('/api/admin/reset-data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm: 'WIPE_ALL_DATA' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          alert('Platform wiped clean! All old/demo data has been permanently removed.');
+          loadSubmissions();
+          loadRequests();
+          loadReviews();
+          loadLiveListings();
+          loadMetrics();
+        } else {
+          alert('Error: ' + (data.error || 'Wipe failed'));
+        }
+      } catch (err) {
+        alert('Connection error wiping platform data.');
       }
     }
 
@@ -965,13 +1052,20 @@
     }
 
     function switchAdminTab(tab) {
-      document.getElementById('section-pending').style.display = tab === 'pending' ? 'block' : 'none';
-      document.getElementById('section-requests').style.display = tab === 'requests' ? 'block' : 'none';
-      document.getElementById('section-listings').style.display = tab === 'listings' ? 'block' : 'none';
-      document.getElementById('section-reviews').style.display = tab === 'reviews' ? 'block' : 'none';
+      const secPending = document.getElementById('section-pending');
+      const secRejected = document.getElementById('section-rejected');
+      const secRequests = document.getElementById('section-requests');
+      const secListings = document.getElementById('section-listings');
+      const secReviews = document.getElementById('section-reviews');
+      if (secPending) secPending.style.display = tab === 'pending' ? 'block' : 'none';
+      if (secRejected) secRejected.style.display = tab === 'rejected' ? 'block' : 'none';
+      if (secRequests) secRequests.style.display = tab === 'requests' ? 'block' : 'none';
+      if (secListings) secListings.style.display = tab === 'listings' ? 'block' : 'none';
+      if (secReviews) secReviews.style.display = tab === 'reviews' ? 'block' : 'none';
 
       const tabs = {
         pending: document.getElementById('tab-btn-pending'),
+        rejected: document.getElementById('tab-btn-rejected'),
         requests: document.getElementById('tab-btn-requests'),
         listings: document.getElementById('tab-btn-listings'),
         reviews: document.getElementById('tab-btn-reviews')
@@ -983,6 +1077,7 @@
         }
       });
 
+      if (tab === 'pending' || tab === 'rejected') loadSubmissions();
       if (tab === 'listings') loadLiveListings();
       if (tab === 'requests') loadRequests();
       if (tab === 'reviews') loadReviews();
@@ -1474,6 +1569,52 @@ What to fix:
       }
     }
 
+    let currentOfferMode = 'single';
+    let cachedContactCount = 0;
+
+    function setOfferMode(mode) {
+      currentOfferMode = mode === 'all' ? 'all' : 'single';
+      const isAll = currentOfferMode === 'all';
+      const singleBtn = document.getElementById('offer-mode-single');
+      const allBtn = document.getElementById('offer-mode-all');
+      const singleFields = document.getElementById('offer-single-recipient-fields');
+      const broadcastBanner = document.getElementById('offer-broadcast-banner');
+      const emailEl = document.getElementById('offer-to-email');
+      const submitBtn = document.getElementById('offer-submit-btn');
+
+      if (singleBtn) {
+        singleBtn.style.background = isAll ? 'transparent' : '#000';
+        singleBtn.style.color = isAll ? '#374151' : '#FFF';
+      }
+      if (allBtn) {
+        allBtn.style.background = isAll ? '#000' : 'transparent';
+        allBtn.style.color = isAll ? '#FFF' : '#374151';
+      }
+      if (singleFields) singleFields.style.display = isAll ? 'none' : 'flex';
+      if (broadcastBanner) broadcastBanner.style.display = isAll ? 'block' : 'none';
+      if (emailEl) emailEl.required = !isAll;
+      if (submitBtn) {
+        submitBtn.textContent = isAll ? 'Broadcast Offer to All Contacts' : 'Send Offer Email';
+      }
+    }
+
+    async function loadOfferContactCount() {
+      if (!adminKey) return;
+      try {
+        const res = await adminFetch('/api/admin/contacts');
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          cachedContactCount = Number(data.count || 0);
+          const cntEl = document.getElementById('offer-contact-count');
+          const bCntEl = document.getElementById('offer-broadcast-count');
+          if (cntEl) cntEl.textContent = String(cachedContactCount);
+          if (bCntEl) bCntEl.textContent = String(cachedContactCount);
+        }
+      } catch (err) {
+        // Silent fallback
+      }
+    }
+
     function openOfferModal(email, bizName) {
       const modal = document.getElementById('offer-modal');
       const emailEl = document.getElementById('offer-to-email');
@@ -1485,6 +1626,8 @@ What to fix:
         fbEl.textContent = '';
         fbEl.style.display = 'none';
       }
+      setOfferMode(email ? 'single' : 'single');
+      loadOfferContactCount();
       if (modal) modal.style.display = 'flex';
     }
 
@@ -1495,6 +1638,7 @@ What to fix:
 
     async function submitOfferModal(e) {
       e.preventDefault();
+      const sendToAll = currentOfferMode === 'all';
       const toEmail = document.getElementById('offer-to-email').value.trim();
       const businessName = document.getElementById('offer-business-name').value.trim();
       const offerTitle = document.getElementById('offer-title').value.trim();
@@ -1503,28 +1647,44 @@ What to fix:
       const fbEl = document.getElementById('offer-feedback');
       const btn = document.getElementById('offer-submit-btn');
 
-      if (!toEmail || !offerTitle || !offerDetails) {
+      if ((!sendToAll && !toEmail) || !offerTitle || !offerDetails) {
         if (fbEl) {
-          fbEl.textContent = 'Recipient email, offer title, and offer details are required.';
+          fbEl.textContent = sendToAll
+            ? 'Offer title and offer details are required.'
+            : 'Recipient email, offer title, and offer details are required.';
           fbEl.style.color = '#DC2626';
           fbEl.style.display = 'block';
         }
         return;
       }
 
+      if (sendToAll) {
+        if (!confirm(`Broadcast "${offerTitle}" to all ${cachedContactCount || 'saved'} contact email(s) on your list?`)) {
+          return;
+        }
+      }
+
       btn.disabled = true;
-      btn.textContent = 'Sending...';
+      btn.textContent = sendToAll ? 'Broadcasting...' : 'Sending...';
       try {
+        const payload = sendToAll
+          ? {
+              send_to_all: true,
+              offer_title: offerTitle,
+              offer_details: offerDetails,
+              promo_code: promoCode
+            }
+          : {
+              to_email: toEmail,
+              business_name: businessName,
+              offer_title: offerTitle,
+              offer_details: offerDetails,
+              promo_code: promoCode
+            };
         const res = await adminFetch('/api/admin/offers/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            to_email: toEmail,
-            business_name: businessName,
-            offer_title: offerTitle,
-            offer_details: offerDetails,
-            promo_code: promoCode
-          })
+          body: JSON.stringify(payload)
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.success) {
@@ -1549,13 +1709,21 @@ What to fix:
         }
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Send Offer Email';
+        btn.textContent = sendToAll ? 'Broadcast Offer to All Contacts' : 'Send Offer Email';
       }
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
       const lockBtn = document.getElementById('btn-lock-admin');
       if (lockBtn) lockBtn.addEventListener('click', lockAdmin);
+
+      const wipeBtn = document.getElementById('btn-wipe-all-data');
+      if (wipeBtn) wipeBtn.addEventListener('click', handleWipeAllData);
+
+      const offerModeSingle = document.getElementById('offer-mode-single');
+      if (offerModeSingle) offerModeSingle.addEventListener('click', () => setOfferMode('single'));
+      const offerModeAll = document.getElementById('offer-mode-all');
+      if (offerModeAll) offerModeAll.addEventListener('click', () => setOfferMode('all'));
 
       const gateForm = document.getElementById('admin-gate-form');
       if (gateForm) gateForm.addEventListener('submit', unlockAdmin);
@@ -1617,9 +1785,9 @@ What to fix:
         }
       });
 
-      const subsList = document.getElementById('submissions-list');
-      if (subsList) {
-        subsList.addEventListener('change', e => {
+      function bindSubmissionContainerEvents(containerEl) {
+        if (!containerEl) return;
+        containerEl.addEventListener('change', e => {
           const sel = e.target.closest('select.admin-plan-select');
           if (!sel) return;
           const card = sel.closest('.sub-card');
@@ -1635,7 +1803,7 @@ What to fix:
             approveBtn.dataset.featured = spec.promoted ? '1' : '0';
           }
         });
-        subsList.addEventListener('click', e => {
+        containerEl.addEventListener('click', e => {
           const photoEl = e.target.closest('[data-action="view-photo"]');
           if (photoEl) {
             openPhotoViewer(photoEl.dataset.photoUrl || '');
@@ -1654,11 +1822,16 @@ What to fix:
             handleApprove(subId, btn.dataset.featured === '1');
           } else if (action === 'open-reject' && subId) {
             openRejectModal(subId, btn.dataset.bizName || '');
+          } else if (action === 'delete-submission' && subId) {
+            handleDeleteSubmission(subId, btn.dataset.bizName || '');
           } else if (action === 'open-offer') {
             openOfferModal(btn.dataset.email || '', btn.dataset.bizName || '');
           }
         });
       }
+
+      bindSubmissionContainerEvents(document.getElementById('submissions-list'));
+      bindSubmissionContainerEvents(document.getElementById('rejected-submissions-list'));
 
       const reqList = document.getElementById('requests-list');
       if (reqList) {

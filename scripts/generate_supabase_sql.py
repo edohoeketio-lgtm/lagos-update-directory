@@ -238,29 +238,8 @@ CREATE POLICY "Service role full access on payments"
     ON public.payments FOR ALL TO service_role
     USING (true) WITH CHECK (true);
 
--- Seed Initial Listings
+-- Clean schema only: no dummy/demo seed listings.
 """)
-
-for item in listings:
-    lid = str(item.get("id", ""))
-    name = item.get("name", "").replace("'", "''")
-    cat = item.get("category", "").replace("'", "''")
-    area = item.get("area", "").replace("'", "''")
-    desc = item.get("description", "").replace("'", "''")
-    phone = item.get("phone", "").replace("'", "''")
-    wa = item.get("whatsapp", "").replace("'", "''")
-    ig = item.get("instagram", "").replace("'", "''")
-    ver = 1 if item.get("verified") else 0
-    prom = 1 if item.get("promoted") else 0
-    rating = str(item.get("rating", "4.9")).replace("'", "''")
-    price = item.get("priceRange", "").replace("'", "''")
-    img = item.get("image", "").replace("'", "''")
-    photos = json.dumps(item.get("photos", [])).replace("'", "''")
-    views = int(item.get("views_count", 180))
-
-    sql.append(f"""INSERT INTO public.listings (id, name, category, area, description, phone, whatsapp, instagram, verified, promoted, rating, price_range, image, photos, views_count)
-VALUES ('{lid}', '{name}', '{cat}', '{area}', '{desc}', '{phone}', '{wa}', '{ig}', {ver}, {prom}, '{rating}', '{price}', '{img}', '{photos}', {views})
-ON CONFLICT (id) DO NOTHING;""")
 
 with open(out_path, "w", encoding="utf-8") as out:
     out.write("\n".join(sql))

@@ -97,22 +97,13 @@ function renderFetchError(gridEl, metaEl, onRetry) {
   gridEl.appendChild(box);
 }
 
-/* ---- Shared: load listings from REST API (with static fallback) ---- */
+/* ---- Shared: load listings from REST API (live database only, no demo fallback) ---- */
 async function fetchListings() {
-  try {
-    const res = await fetch(safeAppUrl('/api/listings'));
-    if (res.ok) {
-      const data = await res.json();
-      if (data && Array.isArray(data.listings)) return data.listings;
-    }
-  } catch (err) {
-    console.warn('Backend API unavailable, falling back to static JSON:', err);
-  }
-
-  // Fallback to static JSON file
-  const staticRes = await fetch(safeAppUrl('/data/listings.json'));
-  if (!staticRes.ok) throw new Error('Failed to load listings: ' + staticRes.status);
-  return staticRes.json();
+  const res = await fetch(safeAppUrl('/api/listings'));
+  if (!res.ok) throw new Error('Failed to load listings: ' + res.status);
+  const data = await res.json();
+  if (data && Array.isArray(data.listings)) return data.listings;
+  return [];
 }
 
 /* ---- Sort: promoted first, then rest ---- */

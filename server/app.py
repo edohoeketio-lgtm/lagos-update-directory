@@ -28,10 +28,12 @@ from .db import (
     create_user_session,
     create_vendor_request,
     delete_listing,
+    delete_submission,
     fulfill_payment,
     get_admin_pending_reviews,
     get_admin_vendor_requests,
     get_all_admin_listings,
+    get_all_contact_emails,
     get_connection,
     get_listing_by_id,
     get_payment_by_ref_or_id,
@@ -61,6 +63,7 @@ from .db import (
     toggle_listing_active,
     toggle_listing_promoted,
     upsert_user,
+    wipe_all_platform_data,
 )
 from .email_service import (
     dispatch_submission_email,
@@ -809,6 +812,14 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                     "success": True,
                     "count": len(reviews),
                     "reviews": reviews,
+                })
+
+            if path == "/api/admin/contacts":
+                contacts = get_all_contact_emails()
+                return self.send_json(200, {
+                    "success": True,
+                    "count": len(contacts),
+                    "contacts": contacts,
                 })
 
             return self.send_json(404, {"error": "Endpoint not found."})
@@ -1885,6 +1896,27 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                     )
                 return self.send_json(200, {"success": True, "message": "Submission rejected."})
 
+            m_adm_sub_del = re.fullmatch(r"/api/admin/submissions/([^/]+)/delete", path)
+            if m_adm_sub_del:
+                sub_id = urllib.parse.unquote(m_adm_sub_del.group(1)).strip()
+                deleted = delete_submission(sub_id)
+                if not deleted:
+                    return self.send_json(404, {"error": "Submission not found"})
+                return self.send_json(200, {"success": True, "message": "Submission permanently deleted."})
+
+            if path == "/api/admin/reset-data":
+                body, err_msg = self.parse_json_dict(allow_empty=False)
+                if body is None:
+                    return self.send_json(400, {"error": err_msg or "Invalid request payload."})
+                if body.get("confirm") != "WIPE_ALL_DATA":
+                    return self.send_json(400, {"error": "Confirmation token WIPE_ALL_DATA is required."})
+                deleted_counts = wipe_all_platform_data()
+                return self.send_json(200, {
+                    "success": True,
+                    "message": "All platform data has been wiped clean.",
+                    "deleted": deleted_counts,
+                })
+
             if path == "/api/admin/offers/send":
                 body, err_msg = self.parse_json_dict(allow_empty=False)
                 if body is None:
@@ -1894,12 +1926,14 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                 raw_title = body.get("offer_title")
                 raw_details = body.get("offer_details")
                 raw_promo = body.get("promo_code")
+                raw_send_all = body.get("send_to_all", False)
                 if (
                     (raw_to is not None and not isinstance(raw_to, str))
                     or (raw_bname is not None and not isinstance(raw_bname, str))
                     or (raw_title is not None and not isinstance(raw_title, str))
                     or (raw_details is not None and not isinstance(raw_details, str))
                     or (raw_promo is not None and not isinstance(raw_promo, str))
+                    or not isinstance(raw_send_all, bool)
                 ):
                     return self.send_json(400, {"error": "Invalid offer payload field types."})
                 to_email = (raw_to or "").strip()
@@ -1907,8 +1941,39 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                 offer_title = (raw_title or "").strip()
                 offer_details = (raw_details or "").strip()
                 promo_code = (raw_promo or "").strip()
+                send_to_all = bool(raw_send_all)
 
-                if not to_email or not offer_title or not offer_details:
+                if not offer_title or not offer_details:
+                    return self.send_json(400, {"error": "offer_title and offer_details are required."})
+
+                if send_to_all:
+                    contacts = get_all_contact_emails()
+                    if not contacts:
+                        return self.send_json(400, {"error": "No valid contact emails found on the contact list."})
+                    sent_count = 0
+                    failed_count = 0
+                    for c in contacts:
+                        ok = send_vendor_offer_email(
+                            c["email"],
+                            c.get("business_name") or business_name or "Lagos Updates Partner",
+                            offer_title,
+                            offer_details,
+                            promo_code,
+                        )
+                        if ok:
+                            sent_count += 1
+                        else:
+                            failed_count += 1
+                    return self.send_json(200, {
+                        "success": sent_count > 0,
+                        "broadcast": True,
+                        "total_recipients": len(contacts),
+                        "sent_count": sent_count,
+                        "failed_count": failed_count,
+                        "message": f"Promotional offer dispatched to {sent_count} of {len(contacts)} contact(s) on your list.",
+                    })
+
+                if not to_email:
                     return self.send_json(400, {"error": "to_email, offer_title, and offer_details are required."})
                 if not is_valid_email(to_email):
                     return self.send_json(422, {"error": "Invalid recipient email address."})

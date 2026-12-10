@@ -2477,3 +2477,133 @@ def reject_review(review_id: str, admin_notes: str = "") -> bool:
             print("[Supabase Sync Error] reject review:", e)
 
     return success
+
+
+def delete_submission(submission_id: str) -> bool:
+    """Permanently deletes a submission from SQLite and Supabase."""
+    conn = get_connection()
+    deleted = False
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM submissions WHERE id = ?", (submission_id,))
+        deleted = cursor.rowcount > 0
+        conn.commit()
+    finally:
+        conn.close()
+
+    if is_supabase_enabled() and deleted:
+        try:
+            safe_id = urllib.parse.quote(str(submission_id), safe="")
+            _supabase_request("submissions", method="DELETE", params=f"id=eq.{safe_id}")
+        except Exception as e:
+            print("[Supabase Sync Error] delete submission:", e)
+
+    return deleted
+
+
+def get_all_contact_emails() -> list[dict]:
+    """Returns deduplicated valid contact emails across submissions, listings, vendors, users, and requests."""
+    from .validators import is_valid_email
+
+    contacts_by_email: dict[str, dict] = {}
+
+    def _add(raw_email: str, raw_name: str = ""):
+        email = (raw_email or "").strip()
+        if not email or not is_valid_email(email):
+            return
+        key = email.lower()
+        name = (raw_name or "").strip()
+        if key not in contacts_by_email:
+            contacts_by_email[key] = {"email": email, "business_name": name}
+        elif name and not contacts_by_email[key]["business_name"]:
+            contacts_by_email[key]["business_name"] = name
+
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        for row in cursor.execute(
+            "SELECT contact_email, business_name FROM submissions WHERE contact_email IS NOT NULL AND TRIM(contact_email) != '' ORDER BY created_at DESC"
+        ).fetchall():
+            _add(row["contact_email"], row["business_name"])
+
+        for row in cursor.execute(
+            "SELECT owner_email, name FROM listings WHERE owner_email IS NOT NULL AND TRIM(owner_email) != '' ORDER BY created_at DESC"
+        ).fetchall():
+            _add(row["owner_email"], row["name"])
+
+        for row in cursor.execute(
+            "SELECT email, business_name FROM vendors WHERE email IS NOT NULL AND TRIM(email) != '' ORDER BY created_at DESC"
+        ).fetchall():
+            _add(row["email"], row["business_name"])
+
+        for row in cursor.execute(
+            """
+            SELECT u.email, COALESCE(NULLIF(TRIM(vp.business_name), ''), u.display_name, '') AS bname
+            FROM users u
+            LEFT JOIN vendor_profiles vp ON vp.user_id = u.id
+            WHERE u.email IS NOT NULL AND TRIM(u.email) != ''
+            ORDER BY u.created_at DESC
+            """
+        ).fetchall():
+            _add(row["email"], row["bname"])
+
+        for row in cursor.execute(
+            "SELECT vendor_email FROM listing_requests WHERE vendor_email IS NOT NULL AND TRIM(vendor_email) != ''"
+        ).fetchall():
+            _add(row["vendor_email"], "")
+    finally:
+        conn.close()
+
+    return sorted(contacts_by_email.values(), key=lambda c: c["email"].lower())
+
+
+def wipe_all_platform_data() -> dict:
+    """Wipes all operational rows from SQLite and Supabase so the platform starts completely fresh."""
+    tables_sqlite = [
+        "reviews",
+        "review_subscribers",
+        "listing_requests",
+        "payments",
+        "payment_intents",
+        "sessions",
+        "vendor_profiles",
+        "vendors",
+        "submissions",
+        "listings",
+        "users",
+    ]
+    deleted_counts = {}
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        for t in tables_sqlite:
+            try:
+                cursor.execute(f'DELETE FROM "{t}"')
+                deleted_counts[t] = cursor.rowcount
+            except Exception:
+                deleted_counts[t] = 0
+        conn.commit()
+    finally:
+        conn.close()
+
+    if is_supabase_enabled():
+        sb_tables = [
+            "reviews",
+            "review_subscribers",
+            "listing_requests",
+            "payments",
+            "sessions",
+            "vendor_profiles",
+            "vendors",
+            "submissions",
+            "listings",
+            "users",
+        ]
+        for t in sb_tables:
+            pk = "token" if t == "sessions" else "id"
+            try:
+                _supabase_request(t, method="DELETE", params=f"{pk}=not.is.null")
+            except Exception as e:
+                print(f"[Supabase Sync Error] wipe {t}:", e)
+
+    return deleted_counts
