@@ -184,11 +184,24 @@
   }
 
   async function signInWithGoogle(customRedirect) {
-    let targetUrl = customRedirect;
-    if (!targetUrl) {
+    const fallbackUrl = window.location.origin + window.appUrl('/');
+    let targetUrl = fallbackUrl;
+    if (!customRedirect) {
       targetUrl = window.location.href.split('#')[0];
-    } else if (!/^https?:\/\//i.test(targetUrl)) {
-      targetUrl = window.location.origin + window.appUrl(targetUrl);
+    } else {
+      try {
+        const raw = String(customRedirect).trim();
+        if (raw && !raw.startsWith('//')) {
+          const resolved = /^https?:\/\//i.test(raw)
+            ? new URL(raw)
+            : new URL(window.appUrl(raw), window.location.origin);
+          if (resolved.origin === window.location.origin && (resolved.protocol === 'http:' || resolved.protocol === 'https:')) {
+            targetUrl = resolved.href.split('#')[0];
+          }
+        }
+      } catch (_) {
+        targetUrl = fallbackUrl;
+      }
     }
     const redirectUrl = encodeURIComponent(targetUrl);
     window.location.href = `${SUPABASE_AUTH_URL}/authorize?provider=google&redirect_to=${redirectUrl}`;

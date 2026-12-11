@@ -170,9 +170,13 @@ def process_uploaded_photos(photos_raw: list, submission_id: str) -> list[str]:
             else:
                 b64_data = item
 
-            raw_bytes = base64.b64decode(b64_data)
-            # Max 6MB check
-            if len(raw_bytes) > 6 * 1024 * 1024:
+            # Reject oversized base64 strings BEFORE decoding to prevent memory spikes (6MB binary ~= 8.2MB b64)
+            if len(b64_data) > 8_500_000:
+                continue
+
+            raw_bytes = base64.b64decode(b64_data, validate=False)
+            # Max 6MB check & minimum header bytes check
+            if len(raw_bytes) < 16 or len(raw_bytes) > 6 * 1024 * 1024:
                 continue
 
             # Check magic bytes and determine content type

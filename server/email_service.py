@@ -252,6 +252,14 @@ def _safe_print(msg: str) -> None:
             pass
 
 
+def _sanitize_header_value(val: str, max_len: int = 255) -> str:
+    """Strips CR/LF and ASCII control characters to prevent SMTP/API header injection."""
+    if not val or not isinstance(val, str):
+        return ""
+    cleaned = "".join(ch for ch in val if ch not in ("\r", "\n") and ord(ch) >= 32)
+    return cleaned.strip()[:max_len]
+
+
 def send_email(to_email: str, subject: str, text_body: str, html_body: str, reply_to: str = "") -> bool:
     """
     Unified transactional email dispatcher.
@@ -261,8 +269,11 @@ def send_email(to_email: str, subject: str, text_body: str, html_body: str, repl
     Priority 4: Audit log file & console (only when LAGOS_TEST_MODE == "1" or no providers configured)
     Returns True only when delivery succeeded (or logged in test/no-provider mode); False if all configured providers fail.
     """
-    if not to_email or not isinstance(to_email, str) or not to_email.strip():
+    to_email = _sanitize_header_value(to_email, max_len=254)
+    if not to_email:
         return False
+    subject = _sanitize_header_value(subject, max_len=240) or "Lagos Updates Directory Notification"
+    reply_to = _sanitize_header_value(reply_to, max_len=254)
 
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 

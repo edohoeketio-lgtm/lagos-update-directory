@@ -86,8 +86,13 @@ from .validators import (
     validate_submission_payload,
 )
 
-# Per-IP sliding-window rate limiter for failed admin authentication attempts
+# Per-IP sliding-window rate limiters for sensitive endpoints
 admin_limiter = RateLimiter(limit=10, window_seconds=900)
+login_limiter = RateLimiter(limit=15, window_seconds=900)
+public_write_limiter = RateLimiter(limit=30, window_seconds=600)
+view_limiter = RateLimiter(limit=120, window_seconds=600)
+payment_limiter = RateLimiter(limit=40, window_seconds=900)
+offer_broadcast_limiter = RateLimiter(limit=5, window_seconds=3600)
 
 _HTML_ROUTE_MAP = {
     "/": "/index.html",
@@ -201,6 +206,8 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         if "permissions-policy" not in sent:
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if "strict-transport-security" not in sent:
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if "text/html" in ctype and "content-security-policy" not in sent:
             self.send_header("Content-Security-Policy", _HTML_CSP)
 
@@ -251,6 +258,10 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
+        req_path = str(getattr(self, "path", "") or "").split("?", 1)[0]
+        if req_path.startswith(("/api/admin/", "/api/vendor/", "/api/auth/", "/api/payments/")):
+            self.send_header("Cache-Control", "no-store, private")
+            self.send_header("Pragma", "no-cache")
         self.end_headers()
         if (self.command or "").upper() != "HEAD":
             self.wfile.write(body)
@@ -895,6 +906,8 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
 
         # 1. Server-Authoritative Payment Intent
         if path == "/api/payments/intent":
+            if not payment_limiter.is_allowed(self._get_client_ip()):
+                return self.send_json(429, {"error": "Too many payment requests. Please wait a few minutes and try again."})
             body, err_msg = self.parse_json_dict(allow_empty=False)
             if body is None:
                 return self.send_json(400, {"error": err_msg or "Invalid payment intent payload."})
@@ -989,6 +1002,8 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
 
         # 2. Flutterwave Payment Verification
         if path == "/api/payments/verify":
+            if not payment_limiter.is_allowed(self._get_client_ip()):
+                return self.send_json(429, {"error": "Too many payment verification requests. Please wait a few minutes."})
             body, err_msg = self.parse_json_dict(allow_empty=False)
             if body is None:
                 return self.send_json(400, {"error": err_msg or "Missing payment verification payload."})
@@ -1427,6 +1442,8 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
             user = self.get_authenticated_user()
             if not user:
                 return self.send_json(401, {"error": "Authentication required. Please sign in to leave a review."})
+            if not public_write_limiter.is_allowed(self._get_client_ip()):
+                return self.send_json(429, {"error": "Too many review submissions. Please wait a few minutes."})
             body, err_msg = self.parse_json_dict(allow_empty=False)
             if body is None or not body:
                 return self.send_json(400, {"error": err_msg or "Missing review payload."})
@@ -1515,6 +1532,8 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json(422, {"error": "Business name must be at least 2 characters."})
             if len(password) < 8:
                 return self.send_json(422, {"error": "Password must be at least 8 characters."})
+            if len(password) > 128:
+                return self.send_json(422, {"error": "Password must be 128 characters or fewer."})
             if rc_number and not is_valid_rc_number(rc_number):
                 return self.send_json(422, {"error": "Invalid CAC RC or BN number format (e.g. RC 1849201 or BN 3829104)."})
 
@@ -1544,6 +1563,13 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
             })
 
         if path == "/api/vendor/login":
+            client_ip = self._get_client_ip()
+            import time as _time
+            cutoff = _time.time() - login_limiter.window
+            with login_limiter.lock:
+                recent_fails = [ts for ts in login_limiter.requests.get(client_ip, []) if ts > cutoff]
+                if len(recent_fails) >= login_limiter.limit:
+                    return self.send_json(429, {"error": "Too many failed login attempts. Please try again in 15 minutes."})
             body, err_msg = self.parse_json_dict(allow_empty=False)
             if body is None:
                 return self.send_json(400, {"error": err_msg or "Email and password are required."})
@@ -1551,8 +1577,12 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
             password = body.get("password")
             if not isinstance(email, str) or not isinstance(password, str) or not email.strip() or not password:
                 return self.send_json(400, {"error": "Email and password are required."})
+            if len(password) > 128:
+                login_limiter.is_allowed(client_ip)
+                return self.send_json(401, {"error": "Invalid email or password."})
             auth_res, err = authenticate_vendor(email, password)
             if err or not auth_res:
+                login_limiter.is_allowed(client_ip)
                 return self.send_json(401, {"error": "Invalid email or password."})
             return self.send_json(200, {
                 "success": True,
@@ -1655,6 +1685,8 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
         # 7. Public Listing Telemetry & Review Notifications
         m_view = re.fullmatch(r"/api/listings/([^/]+)/view", path)
         if m_view:
+            if not view_limiter.is_allowed(self._get_client_ip()):
+                return self.send_json(429, {"error": "Rate limit exceeded."})
             listing_id = urllib.parse.unquote(m_view.group(1)).strip()
             if not get_listing_by_id(listing_id):
                 return self.send_json(404, {"error": "Listing not found."})
@@ -1667,6 +1699,8 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
 
         m_notify = re.fullmatch(r"/api/listings/([^/]+)/notify-reviews", path)
         if m_notify:
+            if not public_write_limiter.is_allowed(self._get_client_ip()):
+                return self.send_json(429, {"error": "Too many notification requests. Please wait a few minutes."})
             listing_id = urllib.parse.unquote(m_notify.group(1)).strip()
             if not get_listing_by_id(listing_id):
                 return self.send_json(404, {"error": "Listing not found."})
@@ -1895,8 +1929,8 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                 if raw_reason is not None and not isinstance(raw_reason, str):
                     return self.send_json(400, {"error": "Invalid rejection reason."})
                 reason = (
-                    raw_reason
-                    if raw_reason
+                    raw_reason.strip()[:4000]
+                    if raw_reason and raw_reason.strip()
                     else "Business does not meet Lagos Updates directory verification requirements or CAC registration could not be verified."
                 )
                 rej_info = reject_submission(sub_id, reason=reason)
@@ -1953,17 +1987,19 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                     or not isinstance(raw_send_all, bool)
                 ):
                     return self.send_json(400, {"error": "Invalid offer payload field types."})
-                to_email = (raw_to or "").strip()
-                business_name = (raw_bname or "").strip()
-                offer_title = (raw_title or "").strip()
-                offer_details = (raw_details or "").strip()
-                promo_code = (raw_promo or "").strip()
+                to_email = (raw_to or "").strip()[:254]
+                business_name = (raw_bname or "").strip()[:120]
+                offer_title = (raw_title or "").strip()[:200]
+                offer_details = (raw_details or "").strip()[:5000]
+                promo_code = (raw_promo or "").strip()[:64]
                 send_to_all = bool(raw_send_all)
 
                 if not offer_title or not offer_details:
                     return self.send_json(400, {"error": "offer_title and offer_details are required."})
 
                 if send_to_all:
+                    if not offer_broadcast_limiter.is_allowed(self._get_client_ip()):
+                        return self.send_json(429, {"error": "Broadcast rate limit reached (max 5 per hour). Please wait before sending another mass offer."})
                     contacts = get_all_contact_emails()
                     if not contacts:
                         return self.send_json(400, {"error": "No valid contact emails found on the contact list."})

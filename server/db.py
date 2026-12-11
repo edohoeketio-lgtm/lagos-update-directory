@@ -1094,11 +1094,13 @@ def authenticate_vendor(email: str, password: str):
         vendor = cursor.fetchone()
 
         if not vendor:
-            return None, "No account found with this email."
+            # Constant-time dummy PBKDF2 hash to prevent timing-based email enumeration
+            hash_password((password or "")[:128], "00000000000000000000000000000000")
+            return None, "Invalid email or password."
 
-        calc_hash, _ = hash_password(password, vendor["salt"])
+        calc_hash, _ = hash_password((password or "")[:128], vendor["salt"])
         if not hmac.compare_digest(calc_hash, vendor["password_hash"]):
-            return None, "Incorrect password or passcode."
+            return None, "Invalid email or password."
 
         token = secrets.token_urlsafe(32)
         expires_at = (_utc_now() + timedelta(days=30)).isoformat()
