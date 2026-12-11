@@ -241,6 +241,17 @@ Contact vendor on WhatsApp to confirm details or arrange verification.
     return text, html_body
 
 
+def _safe_print(msg: str) -> None:
+    """Prints log lines without ever raising UnicodeEncodeError on ASCII-only WSGI/cPanel stdout."""
+    try:
+        print(msg)
+    except Exception:
+        try:
+            print(str(msg).encode("ascii", "replace").decode("ascii"))
+        except Exception:
+            pass
+
+
 def send_email(to_email: str, subject: str, text_body: str, html_body: str, reply_to: str = "") -> bool:
     """
     Unified transactional email dispatcher.
@@ -298,11 +309,11 @@ def send_email(to_email: str, subject: str, text_body: str, html_body: str, repl
             req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=10) as response:
                 if response.status in [200, 201]:
-                    print(f"[Email Service / Resend] Sent email to {to_email} with subject '{subject}'")
+                    _safe_print(f"[Email Service / Resend] Sent email to {to_email} with subject '{subject}'")
                     return True
         except urllib.error.HTTPError as he:
             err_msg = he.read().decode('utf-8', errors='ignore')
-            print(f"[Email Service / Resend] HTTP {he.code}: {err_msg}")
+            _safe_print(f"[Email Service / Resend] HTTP {he.code}: {err_msg}")
             # If custom domain is awaiting DNS verification, fallback to onboarding sandbox address
             if ("domain" in err_msg.lower() or "verify" in err_msg.lower() or "not verified" in err_msg.lower()) and "onboarding@resend.dev" not in RESEND_FROM_EMAIL:
                 try:
@@ -311,12 +322,12 @@ def send_email(to_email: str, subject: str, text_body: str, html_body: str, repl
                     retry_req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
                     with urllib.request.urlopen(retry_req, timeout=10) as retry_resp:
                         if retry_resp.status in [200, 201]:
-                            print(f"[Email Service / Resend Sandbox Fallback] Sent email to {to_email}")
+                            _safe_print(f"[Email Service / Resend Sandbox Fallback] Sent email to {to_email}")
                             return True
                 except Exception as ex2:
-                    print("[Email Service / Resend Sandbox Fallback Error]:", ex2)
+                    _safe_print(f"[Email Service / Resend Sandbox Fallback Error]: {ex2}")
         except Exception as e:
-            print("[Email Service / Resend] Resend dispatch error:", e)
+            _safe_print(f"[Email Service / Resend] Resend dispatch error: {e}")
 
     # 2. Try Mailgun REST API (Secondary)
     if has_mailgun:
