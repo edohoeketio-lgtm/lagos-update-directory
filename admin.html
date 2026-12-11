@@ -897,11 +897,12 @@
             <button type="button" class="${planSpec.promoted ? 'btn-approve-featured' : 'btn-approve'}" data-action="accept-submission" data-sub-id="${escapeHtml(s.id)}">✓ Accept Selected Plan (${escapeHtml(formatNaira(planSpec.amount))})</button>
             <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
             <button type="button" class="btn-reject" data-action="open-reject" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">✕ Reject</button>
-            <button type="button" style="background:transparent; border:1px dashed #9CA3AF; color:#4B5563; font-size:12px; font-weight:600; padding:6px 10px; border-radius:6px; cursor:pointer;" data-action="approve-submission" data-sub-id="${escapeHtml(s.id)}" data-featured="${planSpec.promoted ? '1' : '0'}">⚡ Direct Publish</button>
+            <button type="button" style="background:transparent; border:1px dashed #9CA3AF; color:#4B5563; font-size:12px; font-weight:600; padding:6px 10px; border-radius:6px; cursor:pointer;" data-action="approve-submission" data-sub-id="${escapeHtml(s.id)}" data-featured="${planSpec.promoted ? '1' : '0'}" title="Skips payment link and publishes immediately">⚡ Publish Without Payment</button>
             <button type="button" class="btn-reject" style="background:#FFF; color:#991B1B; border:1px solid #FCA5A5;" data-action="delete-submission" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">🗑 Delete</button>
           ` : rawStatus === 'accepted' ? `
             <span style="font-size: 12px; font-weight: 700; color: #1D4ED8; align-self: center; background: #EFF6FF; padding: 6px 12px; border-radius: 9999px; border: 1px solid #BFDBFE;">⏳ Accepted (${escapeHtml(planSpec.label)} · ${escapeHtml(formatNaira(planSpec.amount))})</span>
-            <button type="button" class="btn-approve" style="background:#4B5563;" data-action="accept-submission" data-sub-id="${escapeHtml(s.id)}" data-plan="${escapeHtml(normPlan)}">✉ Resend Invoice</button>
+            <button type="button" class="btn-approve" style="background:#4B5563;" data-action="accept-submission" data-sub-id="${escapeHtml(s.id)}" data-plan="${escapeHtml(normPlan)}">✉ Resend Payment Email</button>
+            <button type="button" class="btn-approve" style="background:#111827;" data-action="copy-payment-link" data-sub-id="${escapeHtml(s.id)}">📋 Copy Payment Link</button>
             <button type="button" class="btn-approve" data-action="approve-submission" data-sub-id="${escapeHtml(s.id)}" data-featured="${planSpec.promoted ? '1' : '0'}">⚡ Force Publish Now</button>
             <button type="button" class="btn-offer" data-action="open-offer" data-email="${escapeHtml(s.contact_email || '')}" data-biz-name="${escapeHtml(s.business_name || '')}">✉ Promo Offer</button>
             <button type="button" class="btn-reject" data-action="open-reject" data-sub-id="${escapeHtml(s.id)}" data-biz-name="${escapeHtml(s.business_name || '')}">✕ Reject</button>
@@ -1017,7 +1018,8 @@
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.success) {
-          alert('✓ ' + data.message);
+          const prefix = data.email_sent === false ? '⚠️ ' : '✓ ';
+          alert(prefix + data.message);
           loadSubmissions();
         } else {
           alert('Error: ' + (data.error || 'Failed to accept application'));
@@ -1824,6 +1826,13 @@ What to fix:
             openRejectModal(subId, btn.dataset.bizName || '');
           } else if (action === 'delete-submission' && subId) {
             handleDeleteSubmission(subId, btn.dataset.bizName || '');
+          } else if (action === 'copy-payment-link' && subId) {
+            const payUrl = `${window.location.origin}${safeAppUrl(`/vendor.html?action=pay&sub_id=${encodeURIComponent(subId)}`)}`;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(payUrl).then(() => alert('✓ Payment link copied:\n' + payUrl)).catch(() => prompt('Copy payment link:', payUrl));
+            } else {
+              prompt('Copy payment link:', payUrl);
+            }
           } else if (action === 'open-offer') {
             openOfferModal(btn.dataset.email || '', btn.dataset.bizName || '');
           }

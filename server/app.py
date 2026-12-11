@@ -1822,19 +1822,36 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                     except Exception as exc:
                         print("[Supabase Sync Error] accept submission:", exc)
 
+                safe_sub_id = urllib.parse.quote(str(sub_id), safe="")
+                payment_url = f"{config.APP_BASE_URL}/vendor.html?action=pay&sub_id={safe_sub_id}"
+                email_sent = False
                 if sub["contact_email"]:
-                    _send_email_async(
-                        send_submission_accepted_email,
-                        sub["contact_email"],
-                        sub["business_name"],
-                        sub_id,
-                        plan_tier=plan_tier,
-                        amount_ngn=amount_ngn,
-                    )
+                    try:
+                        email_sent = bool(send_submission_accepted_email(
+                            sub["contact_email"],
+                            sub["business_name"],
+                            sub_id,
+                            plan_tier=plan_tier,
+                            amount_ngn=amount_ngn,
+                            payment_url=payment_url,
+                        ))
+                        if email_sent:
+                            mark_submission_email_sent(sub_id)
+                    except Exception as exc:
+                        print("[Accept Email Error]:", exc)
+                        email_sent = False
+
+                msg = (
+                    f"Application accepted! Invoice and payment link dispatched to {sub['contact_email']}."
+                    if email_sent
+                    else f"Application accepted, but payment email to {sub['contact_email'] or 'vendor'} could not be delivered. Use Resend Invoice or copy the payment link."
+                )
 
                 return self.send_json(200, {
                     "success": True,
-                    "message": f"Application accepted! Invoice and payment link dispatched to {sub['contact_email']}.",
+                    "email_sent": email_sent,
+                    "payment_url": payment_url,
+                    "message": msg,
                     "submission_id": sub_id,
                     "status": "accepted",
                     "plan_tier": plan_tier,
