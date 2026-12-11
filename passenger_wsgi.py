@@ -256,11 +256,23 @@ def application(environ, start_response):
                 continue
             headers[h_name] = val
 
-    # Read request body
+    # Read request body with hard 21MB cap to prevent pre-handler memory exhaustion DoS
+    _MAX_WSGI_BODY = 21 * 1024 * 1024
     try:
         content_len = int(environ.get("CONTENT_LENGTH") or 0)
     except ValueError:
         content_len = 0
+    if content_len > _MAX_WSGI_BODY:
+        err_body = b'{"error": "Payload too large."}'
+        start_response(
+            "413 Payload Too Large",
+            [
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Content-Length", str(len(err_body))),
+                ("X-Content-Type-Options", "nosniff"),
+            ],
+        )
+        return [err_body]
     body = environ["wsgi.input"].read(content_len) if content_len > 0 and "wsgi.input" in environ else b""
 
     client_ip = extract_trusted_client_ip(

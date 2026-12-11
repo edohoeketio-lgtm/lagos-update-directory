@@ -56,7 +56,7 @@ function normalizePostHogHost(host) {
   const fallback = 'https://us.i.posthog.com';
   if (!host || typeof host !== 'string') return fallback;
   const trimmed = host.trim().replace(/\/+$/, '');
-  return /^https?:\/\/[^/\s]+/i.test(trimmed) ? trimmed : fallback;
+  return /^https:\/\/(?:us|eu|app|us-assets|eu-assets)(?:\.i)?\.posthog\.com$/i.test(trimmed) ? trimmed : fallback;
 }
 
 function sanitizeTelemetryProps(obj) {
@@ -201,7 +201,7 @@ window.setPostHogKey = function (key, host) {
       api_host: window.POSTHOG_CONFIG.apiHost,
       autocapture: true,
       capture_pageview: true,
-      session_recording: { maskInputOptions: { password: true } }
+      session_recording: { maskAllInputs: true, maskInputOptions: { password: true } }
     });
     console.log('[PostHog] Live key registered and initialized successfully on:', window.POSTHOG_CONFIG.apiHost);
   }
