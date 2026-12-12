@@ -170,6 +170,31 @@ vm.runInContext(auth_js, sandbox);
         self.assertNotIn("evil.example", redirects[1])
         self.assertIn("lagosupdates.com%2Fdirectory%2Fvendor.html", redirects[2])
 
+    def test_06_price_override_ngn_applies_to_all_tiers_when_set(self):
+        import importlib
+        orig_override = os.environ.get("PRICE_OVERRIDE_NGN")
+        orig_test_mode = os.environ.get("LAGOS_TEST_MODE")
+        try:
+            os.environ["LAGOS_TEST_MODE"] = "0"
+            os.environ["PRICE_OVERRIDE_NGN"] = "1000"
+            importlib.reload(config)
+            self.assertEqual(config.get_plan_pricing("verified")["amount"], 1000)
+            self.assertEqual(config.get_plan_pricing("featured_1w")["amount"], 1000)
+            self.assertEqual(config.get_plan_pricing("featured_2w")["amount"], 1000)
+            self.assertEqual(config.get_plan_pricing("featured")["amount"], 1000)
+            self.assertEqual(config.get_boost_pricing("1_week")["amount"], 1000)
+            self.assertEqual(config.get_renewal_pricing("1_month")["amount"], 1000)
+        finally:
+            if orig_override is None:
+                os.environ.pop("PRICE_OVERRIDE_NGN", None)
+            else:
+                os.environ["PRICE_OVERRIDE_NGN"] = orig_override
+            if orig_test_mode is None:
+                os.environ.pop("LAGOS_TEST_MODE", None)
+            else:
+                os.environ["LAGOS_TEST_MODE"] = orig_test_mode
+            importlib.reload(config)
+
 
 if __name__ == "__main__":
     unittest.main()

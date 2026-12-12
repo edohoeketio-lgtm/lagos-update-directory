@@ -106,6 +106,20 @@ RENEWAL_PRICING = {
     "1_month": {"label": "Monthly Listing Renewal", "amount": 30000, "days": 30},
 }
 
+# Optional temporary price override (e.g. PRICE_OVERRIDE_NGN=1000 for live gateway testing)
+_raw_price_override = (os.environ.get("PRICE_OVERRIDE_NGN") or "").strip()
+PRICE_OVERRIDE_NGN = 0
+if _raw_price_override and not LAGOS_TEST_MODE:
+    try:
+        _ov = int(_raw_price_override)
+        if _ov > 0:
+            PRICE_OVERRIDE_NGN = _ov
+            for _tbl in (PLAN_PRICING, BOOST_PRICING, RENEWAL_PRICING):
+                for _item in _tbl.values():
+                    _item["amount"] = _ov
+    except ValueError:
+        PRICE_OVERRIDE_NGN = 0
+
 
 def get_plan_pricing(plan_key: str = None) -> dict | None:
     if plan_key is None or not str(plan_key).strip():
