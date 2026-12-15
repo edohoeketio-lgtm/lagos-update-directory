@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS public.listings (
     area TEXT NOT NULL,
     description TEXT NOT NULL,
     price_range TEXT,
-    rating TEXT DEFAULT '4.9',
+    rating TEXT DEFAULT 'New',
     verified INTEGER DEFAULT 0,
     promoted INTEGER DEFAULT 0,
     phone TEXT,

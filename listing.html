@@ -1214,11 +1214,11 @@
 
         <!-- Star summary -->
         <div class="star-row" id="star-summary" aria-label="Average rating">
-          <span class="star filled">★</span>
-          <span class="star filled">★</span>
-          <span class="star filled">★</span>
-          <span class="star filled">★</span>
-          <span class="star filled">★</span>
+          <span class="star">★</span>
+          <span class="star">★</span>
+          <span class="star">★</span>
+          <span class="star">★</span>
+          <span class="star">★</span>
         </div>
         <div class="review-avg" id="review-avg-desc">Vetted Operator • Lagos Updates Directory</div>
 
@@ -1580,6 +1580,15 @@
           }
         } else {
           if (countEl) countEl.textContent = 'No reviews yet. Be the first to share your experience!';
+          if (starSummaryEl) {
+            starSummaryEl.innerHTML = '';
+            for (let i = 1; i <= 5; i++) {
+              const starSpan = document.createElement('span');
+              starSpan.className = 'star';
+              starSpan.textContent = '★';
+              starSummaryEl.appendChild(starSpan);
+            }
+          }
           if (listEl) {
             listEl.innerHTML = `
               <div style="background:#F9FAFB; border:1px dashed #E5E7EB; border-radius:12px; padding:24px; text-align:center; color:#6B7280; font-size:14px;">

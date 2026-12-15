@@ -131,7 +131,7 @@ def _build_listing_sync_payload(row_dict: dict) -> dict:
         "area": row_dict.get("area", ""),
         "description": row_dict.get("description", ""),
         "price_range": row_dict.get("price_range") or "",
-        "rating": str(row_dict.get("rating") or "4.9"),
+        "rating": str(row_dict.get("rating") or "New"),
         "verified": int(row_dict.get("verified") or 0),
         "promoted": int(row_dict.get("promoted") or 0),
         "phone": row_dict.get("phone") or "",
@@ -236,7 +236,7 @@ def init_db():
             area TEXT NOT NULL,
             description TEXT NOT NULL,
             price_range TEXT,
-            rating TEXT DEFAULT '4.9',
+            rating TEXT DEFAULT 'New',
             verified INTEGER DEFAULT 0,
             promoted INTEGER DEFAULT 0,
             phone TEXT,
@@ -795,7 +795,7 @@ def _approve_submission_with_cursor(cursor, submission_id: str, make_featured: b
         phone, whatsapp, instagram, owner_email,
         plan_tier, expires_at, featured_until, rc_number, is_active,
         image, photos
-    ) VALUES (?, ?, ?, ?, ?, ?, '4.9', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, 'New', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     """, (
         listing_id,
         sub["business_name"],
