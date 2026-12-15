@@ -645,9 +645,19 @@
       return typeof window.appUrl === 'function' ? window.appUrl(path) : path;
     }
 
-    function escapeHtml(str) {
+    function decodeHtmlEntities(str) {
       if (!str && str !== 0) return '';
       return String(str)
+        .replace(/&#x27;|&#39;/gi, "'")
+        .replace(/&quot;/gi, '"')
+        .replace(/&gt;/gi, '>')
+        .replace(/&lt;/gi, '<')
+        .replace(/&amp;/gi, '&');
+    }
+
+    function escapeHtml(str) {
+      if (!str && str !== 0) return '';
+      return decodeHtmlEntities(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')

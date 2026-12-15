@@ -8,9 +8,19 @@ function safeAppUrl(path) {
   return typeof window.appUrl === 'function' ? window.appUrl(path) : path;
 }
 
-function escapeHtml(str) {
+function decodeHtmlEntities(str) {
   if (!str && str !== 0) return '';
   return String(str)
+    .replace(/&#x27;|&#39;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&gt;/gi, '>')
+    .replace(/&lt;/gi, '<')
+    .replace(/&amp;/gi, '&');
+}
+
+function escapeHtml(str) {
+  if (!str && str !== 0) return '';
+  return decodeHtmlEntities(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -1702,37 +1712,42 @@ async function initListing() {
 
   const meta = formatCategoryMeta(listing.category);
 
-  document.title = `${listing.name} — Lagos Updates Directory`;
+  const cleanName = decodeHtmlEntities(listing.name || '');
+  const cleanArea = decodeHtmlEntities(listing.area || '');
+  const cleanPrice = decodeHtmlEntities(listing.priceRange || '');
+  const cleanDesc = decodeHtmlEntities(listing.description || '');
+
+  document.title = `${cleanName} — Lagos Updates Directory`;
 
   initListingHeroCarousel(listing, meta);
 
   const nameEl = document.getElementById('listing-name');
-  if (nameEl) nameEl.textContent = listing.name;
+  if (nameEl) nameEl.textContent = cleanName;
 
   const areaEl = document.getElementById('listing-area');
-  if (areaEl) areaEl.textContent = listing.area;
+  if (areaEl) areaEl.textContent = cleanArea;
 
   const priceEl = document.getElementById('listing-price');
-  if (priceEl) priceEl.textContent = listing.priceRange || 'On Request';
+  if (priceEl) priceEl.textContent = cleanPrice || 'On Request';
 
   const catEl = document.getElementById('listing-category');
   if (catEl) catEl.textContent = meta.label;
 
   const descEl = document.getElementById('listing-desc');
-  if (descEl) descEl.textContent = listing.description;
+  if (descEl) descEl.textContent = cleanDesc;
 
   const ratingEl = document.getElementById('listing-rating');
-  if (ratingEl) ratingEl.textContent = listing.rating || (listing.verified ? 'Verified' : 'New');
+  if (ratingEl) ratingEl.textContent = decodeHtmlEntities(listing.rating || '') || (listing.verified ? 'Verified' : 'New');
 
   const verifiedEl = document.getElementById('listing-verified');
   if (verifiedEl) verifiedEl.classList.toggle('hidden', !listing.verified);
 
   // Info Grid Elements
   const areaInfo = document.getElementById('listing-area-info');
-  if (areaInfo) areaInfo.textContent = `${listing.area}, Lagos`;
+  if (areaInfo) areaInfo.textContent = `${cleanArea}, Lagos`;
 
   const priceInfo = document.getElementById('listing-price-info');
-  if (priceInfo) priceInfo.textContent = listing.priceRange || 'On Request';
+  if (priceInfo) priceInfo.textContent = cleanPrice || 'On Request';
 
   const catInfo = document.getElementById('listing-category-info');
   if (catInfo) catInfo.textContent = `${meta.emoji} ${meta.label}`;
@@ -1745,7 +1760,8 @@ async function initListing() {
 
   // Views Counter (Jiji-style impression tracking)
   const viewsEl = document.getElementById('listing-views-num');
-  let currentViews = listing.views_count || 180;
+  let currentViews = Number(listing.views_count ?? 0);
+  if (!Number.isFinite(currentViews) || currentViews < 0) currentViews = 0;
   if (viewsEl) viewsEl.textContent = currentViews.toLocaleString();
 
   const sessionKey = 'viewed_spot_' + listing.id;

@@ -619,9 +619,19 @@
       return typeof window.appUrl === 'function' ? window.appUrl(path) : path;
     }
 
-    function escapeHtml(str) {
+    function decodeHtmlEntities(str) {
       if (!str && str !== 0) return '';
       return String(str)
+        .replace(/&#x27;|&#39;/gi, "'")
+        .replace(/&quot;/gi, '"')
+        .replace(/&gt;/gi, '>')
+        .replace(/&lt;/gi, '<')
+        .replace(/&amp;/gi, '&');
+    }
+
+    function escapeHtml(str) {
+      if (!str && str !== 0) return '';
+      return decodeHtmlEntities(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -1278,13 +1288,13 @@
       const l = currentListings.find(x => x.id === listingId);
       if (!l) return;
       document.getElementById('edit-listing-id').value = l.id;
-      document.getElementById('edit-name').value = l.name || '';
-      document.getElementById('edit-area').value = l.area || '';
-      document.getElementById('edit-price').value = l.priceRange || l.price_range || '';
+      document.getElementById('edit-name').value = decodeHtmlEntities(l.name || '');
+      document.getElementById('edit-area').value = decodeHtmlEntities(l.area || '');
+      document.getElementById('edit-price').value = decodeHtmlEntities(l.priceRange || l.price_range || '');
       document.getElementById('edit-phone').value = l.phone || '';
       document.getElementById('edit-whatsapp').value = l.whatsapp || '';
       document.getElementById('edit-instagram').value = l.instagram || '';
-      document.getElementById('edit-description').value = l.description || '';
+      document.getElementById('edit-description').value = decodeHtmlEntities(l.description || '');
       document.getElementById('edit-modal-wrap').style.display = 'flex';
     }
 

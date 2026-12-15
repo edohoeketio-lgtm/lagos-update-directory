@@ -108,7 +108,7 @@ _HTML_ROUTE_MAP = {
     "/admin.html": "/admin.html",
 }
 
-_STATIC_EXACT_ALLOWLIST = {"/data/listings.json", "/favicon.ico"}
+_STATIC_EXACT_ALLOWLIST = {"/data/listings.json", "/favicon.ico", "/robots.txt"}
 _STATIC_CSS_RE = re.compile(r"^/css/[A-Za-z0-9_./-]+\.(?:css|css\.map)$", re.IGNORECASE)
 _STATIC_JS_RE = re.compile(r"^/js/[A-Za-z0-9_./-]+\.js$", re.IGNORECASE)
 _STATIC_IMG_RE = re.compile(r"^/img/[A-Za-z0-9_./-]+\.(?:png|jpg|jpeg|webp|svg|ico|gif)$", re.IGNORECASE)
