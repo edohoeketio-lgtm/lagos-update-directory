@@ -52,6 +52,48 @@ function isValidPostHogKey(key) {
   return Boolean(key && typeof key === 'string' && key.trim() && key.trim() !== 'phc_PLACEHOLDER_KEY');
 }
 
+function isValidGaMeasurementId(id) {
+  return Boolean(id && typeof id === 'string' && /^G-[A-Z0-9]{6,16}$/i.test(id.trim()));
+}
+
+function initGoogleAnalytics(measurementId) {
+  if (!isValidGaMeasurementId(measurementId) || typeof window === 'undefined') return;
+  const cleanId = measurementId.trim().toUpperCase();
+  if (window.__gaInitializedId === cleanId) return;
+  window.__gaInitializedId = cleanId;
+  window.GA_MEASUREMENT_ID = cleanId;
+
+  window.dataLayer = window.dataLayer || [];
+  if (typeof window.gtag !== 'function') {
+    window.gtag = function () { window.dataLayer.push(arguments); };
+  }
+  window.gtag('js', new Date());
+  window.gtag('config', cleanId, { anonymize_ip: true });
+
+  if (typeof document !== 'undefined' && !window.__gaScriptLoaded) {
+    window.__gaScriptLoaded = true;
+    var gaScript = document.createElement('script');
+    gaScript.async = true;
+    gaScript.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(cleanId);
+    var firstScript = document.getElementsByTagName('script')[0];
+    if (firstScript && firstScript.parentNode) {
+      firstScript.parentNode.insertBefore(gaScript, firstScript);
+    } else if (document.head) {
+      document.head.appendChild(gaScript);
+    }
+  }
+  console.log('[GA4] Initialized with Measurement ID:', cleanId);
+}
+
+window.setGoogleAnalyticsId = function (id) {
+  if (!isValidGaMeasurementId(id)) return;
+  const cleanId = id.trim().toUpperCase();
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('lagos_ga_id', cleanId);
+  }
+  initGoogleAnalytics(cleanId);
+};
+
 function normalizePostHogHost(host) {
   const fallback = 'https://us.i.posthog.com';
   if (!host || typeof host !== 'string') return fallback;
@@ -163,8 +205,16 @@ if (window.posthog && isValidPostHogKey(window.POSTHOG_CONFIG.apiKey)) {
   console.info('[PostHog] Running in Dev/Preview mode. Events logged to console. To send to cloud, set window.POSTHOG_API_KEY or call setPostHogKey("your_key").');
 }
 
-// Auto-load telemetry config from backend environment if not hardcoded
-if (!isValidPostHogKey(window.POSTHOG_CONFIG.apiKey) && typeof fetch !== 'undefined') {
+// Auto-load telemetry config (PostHog + GA4) from backend environment if not hardcoded
+const savedGaId = typeof localStorage !== 'undefined' ? localStorage.getItem('lagos_ga_id') : null;
+const initialGaId = isValidGaMeasurementId(window.GA_MEASUREMENT_ID)
+  ? window.GA_MEASUREMENT_ID
+  : (isValidGaMeasurementId(savedGaId) ? savedGaId : '');
+if (initialGaId) {
+  initGoogleAnalytics(initialGaId);
+}
+
+if ((!isValidPostHogKey(window.POSTHOG_CONFIG.apiKey) || !initialGaId) && typeof fetch !== 'undefined') {
   const telemetryUrl = typeof window.appUrl === 'function' ? window.appUrl('/api/telemetry/config') : '/api/telemetry/config';
   fetch(telemetryUrl)
     .then(r => {
@@ -174,6 +224,9 @@ if (!isValidPostHogKey(window.POSTHOG_CONFIG.apiKey) && typeof fetch !== 'undefi
     .then(data => {
       if (data && isValidPostHogKey(data.api_key) && window.setPostHogKey) {
         window.setPostHogKey(data.api_key, data.api_host);
+      }
+      if (data && isValidGaMeasurementId(data.ga_measurement_id)) {
+        initGoogleAnalytics(data.ga_measurement_id);
       }
     })
     .catch(() => {});
@@ -227,6 +280,14 @@ window.trackEvent = function (eventName, properties) {
       window.posthog.capture(eventName, cleanProps);
     } catch (err) {
       console.warn('[PostHog] Capture error:', err);
+    }
+  }
+
+  if (typeof window.gtag === 'function' && isValidGaMeasurementId(window.GA_MEASUREMENT_ID)) {
+    try {
+      window.gtag('event', eventName, cleanProps);
+    } catch (err) {
+      console.warn('[GA4] Event error:', err);
     }
   }
 };

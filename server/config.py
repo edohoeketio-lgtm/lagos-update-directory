@@ -78,9 +78,10 @@ FLW_SECRET_HASH = os.environ.get("FLW_SECRET_HASH", "")
 FLW_ENCRYPTION_KEY = os.environ.get("FLW_ENCRYPTION_KEY", "")
 FLW_BASE_URL = os.environ.get("FLW_BASE_URL", "https://api.flutterwave.com/v3")
 
-# PostHog Telemetry Configuration
+# PostHog & Google Analytics Telemetry Configuration
 POSTHOG_API_KEY = os.environ.get("POSTHOG_API_KEY", "")
 POSTHOG_API_HOST = os.environ.get("POSTHOG_API_HOST", "https://us.i.posthog.com")
+GA_MEASUREMENT_ID = os.environ.get("GA_MEASUREMENT_ID", "").strip()
 
 # Supabase Cloud Database & Storage Configuration
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://wpfyfommvhopjvwdzjsf.supabase.co")

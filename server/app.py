@@ -124,12 +124,14 @@ _UPLOAD_MIME_MAP = {
 _HTML_CSP = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' https://checkout.flutterwave.com https://cdn.jsdelivr.net "
-    "https://us.i.posthog.com https://us-assets.i.posthog.com https://www.gstatic.com; "
+    "https://us.i.posthog.com https://us-assets.i.posthog.com https://www.gstatic.com "
+    "https://www.googletagmanager.com; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src 'self' https://fonts.gstatic.com data:; "
     "img-src 'self' data: blob: https:; "
     "connect-src 'self' https://api.flutterwave.com https://*.supabase.co https://us.i.posthog.com "
-    "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; "
+    "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com "
+    "https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; "
     "frame-src 'self' https://checkout.flutterwave.com https://*.flutterwave.com; "
     "frame-ancestors 'self'; "
     "base-uri 'self'; "
@@ -634,6 +636,7 @@ class DirectoryAppHandler(http.server.SimpleHTTPRequestHandler):
                 "success": True,
                 "api_key": getattr(config, "POSTHOG_API_KEY", ""),
                 "api_host": getattr(config, "POSTHOG_API_HOST", ""),
+                "ga_measurement_id": getattr(config, "GA_MEASUREMENT_ID", ""),
             })
 
         if path == "/api/auth/config":

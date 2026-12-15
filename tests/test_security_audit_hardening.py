@@ -195,6 +195,46 @@ vm.runInContext(auth_js, sandbox);
                 os.environ["LAGOS_TEST_MODE"] = orig_test_mode
             importlib.reload(config)
 
+    def test_07_telemetry_config_exposes_ga4_and_csp_allows_ga(self):
+        st, data, _ = self._req("GET", "/api/telemetry/config")
+        self.assertEqual(st, 200)
+        self.assertTrue(data.get("success"))
+        self.assertIn("ga_measurement_id", data)
+        self.assertIn("https://www.googletagmanager.com", app_mod._HTML_CSP)
+        self.assertIn("https://*.google-analytics.com", app_mod._HTML_CSP)
+
+        with open(os.path.join(BASE_DIR, "js", "telemetry.js"), "r", encoding="utf-8") as f:
+            tel_js = f.read()
+        driver = f"const tel_js = {json.dumps(tel_js)};\n" + r"""
+const vm = require('vm');
+const appendedSrcs = [];
+const sandbox = {
+  console, encodeURIComponent, Date,
+  localStorage: { getItem: () => null, setItem(){}, removeItem(){} },
+  document: {
+    body: { dataset: { page: 'home' } },
+    head: { appendChild(el){ appendedSrcs.push(el.src); } },
+    querySelector: () => null,
+    getElementsByTagName: () => [],
+    createElement: () => ({ async: false, src: '' }),
+  },
+  window: null,
+  location: { origin: 'https://lagosupdates.com', pathname: '/' },
+  fetch: async () => ({ ok: false, json: async () => ({}) }),
+};
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(tel_js, sandbox);
+sandbox.setGoogleAnalyticsId('javascript:alert(1)');
+sandbox.setGoogleAnalyticsId('G-12345ABCDE');
+console.log(JSON.stringify({ gaId: sandbox.GA_MEASUREMENT_ID || '', appendedSrcs }));
+"""
+        proc = subprocess.run(["node"], input=driver, capture_output=True, text=True, timeout=15)
+        self.assertEqual(proc.returncode, 0, f"Node VM error: {proc.stderr}")
+        out = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["gaId"], "G-12345ABCDE")
+        self.assertEqual(out["appendedSrcs"], ["https://www.googletagmanager.com/gtag/js?id=G-12345ABCDE"])
+
 
 if __name__ == "__main__":
     unittest.main()
