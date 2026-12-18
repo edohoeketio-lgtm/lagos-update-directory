@@ -174,7 +174,25 @@
             if (window.history && window.history.replaceState) {
               window.history.replaceState(null, '', window.location.pathname + window.location.search);
             }
-            refreshUser();
+            // Exchange short-lived 1-hour Supabase JWT for a 30-day server session_token
+            fetch(window.appUrl('/api/auth/verify'), {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${accessToken}`
+              },
+              body: JSON.stringify({ id_token: accessToken })
+            })
+              .then(r => (r.ok ? r.json() : null))
+              .then(vData => {
+                if (vData && vData.session_token) {
+                  persistSession(vData.session_token, vData.user || u);
+                  notifyAuthListeners();
+                } else {
+                  refreshUser();
+                }
+              })
+              .catch(() => refreshUser());
           }
         } catch (err) {
           console.warn('[Supabase OAuth Callback Error]:', err);

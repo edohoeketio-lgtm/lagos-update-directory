@@ -1367,6 +1367,22 @@ function initBusinessModal() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        if (res.status === 401) {
+          if (window.LagosAuth && typeof window.LagosAuth.signOut === 'function') {
+            window.LagosAuth.signOut(true);
+          } else {
+            localStorage.removeItem('lagos_session_token');
+            localStorage.removeItem('lagos_vendor_token');
+            localStorage.removeItem('lagos_auth_user');
+            localStorage.removeItem('lagos_vendor_user');
+          }
+          currentStep = 0;
+          updateStepUI();
+          showError('Your sign-in session expired. Please sign in again to submit your business.');
+          btnSubmit.disabled = false;
+          btnSubmit.textContent = 'Submit Application →';
+          return;
+        }
         showError(data.error || 'Submission failed. Please check your information and try again.');
         btnSubmit.disabled = false;
         btnSubmit.textContent = 'Submit Application for Review (Free) ✓';
