@@ -155,13 +155,6 @@
           const b64 = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
           const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
           const payload = JSON.parse(atob(padded));
-          if (payload && payload.exp && Date.now() / 1000 > Number(payload.exp)) {
-            console.warn('[Supabase OAuth Callback]: Token expired.');
-            if (window.history && window.history.replaceState) {
-              window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            }
-            return;
-          }
           if (payload && payload.email) {
             const u = {
               id: payload.sub || '',
